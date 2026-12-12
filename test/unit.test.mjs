@@ -88,3 +88,10 @@ test('wrappedStats: counts only weeks starting in the year; streak and peak', ()
   const s = wrappedStats(repo, 2026);
   assert.equal(s.commits, 6); assert.equal(s.active, 3); assert.equal(s.streak, 2); assert.equal(s.peak.n, 3); assert.equal(s.releases, 1);
 });
+
+test('wrappedStats: leading empty weeks (before the first commit) are not counted as inactive', () => {
+  const t = s => Date.parse(s) / 1000;
+  const repo = { weekly: [0, 0, 4, 0, 2], weeklyStarts: [t('2026-01-04'), t('2026-01-11'), t('2026-01-18'), t('2026-01-25'), t('2026-02-01')], releases: [] };
+  const s = wrappedStats(repo, 2026);
+  assert.equal(s.weeks.length, 3); assert.equal(s.active, 2); assert.equal(s.commits, 6);
+});

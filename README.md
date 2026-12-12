@@ -19,9 +19,9 @@ You shipped something. The usual way to show it is an ugly screenshot. `cardset`
 project's look (accent colour, background, font), and renders swipeable 4:5 PNG cards, a 1200×630 link preview, and a
 static share page. It runs on your machine: no account, no server, no image model.
 
-<p align="center"><img alt="Four example cards for honojs/hono: cover, numbers, commits this year, weekly rhythm" src="docs/assets/cards.png"></p>
+<p align="center"><img alt="Four example cards for rebadge: cover, numbers, commits this year, weekly rhythm" src="docs/assets/cards.png"></p>
 
-<sub>Real output for [honojs/hono](https://github.com/honojs/hono) from public GitHub data (the cards use hono's own orange, found by the tool).</sub>
+<sub>Real output for [rebadge](https://github.com/thekusaldarshana/rebadge) from public GitHub data (the blue is the repo's language colour, picked by the tool).</sub>
 
 <table>
 <tr>
@@ -59,16 +59,16 @@ static share page. It runs on your machine: no account, no server, no image mode
 ```bash
 npm install -g @opendx/cardset
 npx playwright-core install chromium     # once, if you have no Chrome/Chromium installed
-cardset honojs/hono --out ./hono-cards
+cardset thekusaldarshana/rebadge --out ./rebadge-cards
 ```
 
-Open `./hono-cards/pack.html` to see everything, or post the PNGs directly.
+Open `./rebadge-cards/pack.html` to see everything, or post the PNGs directly.
 
 <details>
 <summary>Without installing</summary>
 
 ```bash
-npx @opendx/cardset honojs/hono --out ./hono-cards
+npx @opendx/cardset thekusaldarshana/rebadge --out ./rebadge-cards
 ```
 </details>
 

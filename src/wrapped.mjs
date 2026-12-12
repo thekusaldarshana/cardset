@@ -5,6 +5,8 @@ import { shell, qrTile, topRow, esc, fmt, host } from './templates.mjs';
 export function wrappedStats(repo, year) {
   if (!repo.weekly?.length || !repo.weeklyStarts) return null;
   const weeks = repo.weekly.map((n, i) => ({ n, at: new Date(repo.weeklyStarts[i] * 1000) })).filter(w => w.at.getUTCFullYear() === year);
+  // Weeks before the repo's first commit are not 'inactive weeks', they are before the project existed.
+  while (weeks.length && weeks[0].n === 0) weeks.shift();
   if (!weeks.length) return null;
   const commits = weeks.reduce((a, w) => a + w.n, 0);
   const active = weeks.filter(w => w.n > 0).length;
