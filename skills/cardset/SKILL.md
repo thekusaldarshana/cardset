@@ -9,7 +9,7 @@ Run after you ship something. It reads REAL data (GitHub API or the live site), 
 (colours, background, font), and writes PNGs. No AI image generation; nothing on a card is invented.
 
 ## Command
-    npx @thekusaldarshana/cardset <owner/repo | https://url | .> --note "<one-line what's new>" --out ./cards --base-url https://host/cards/ --json
+    npx @opendx/cardset <owner/repo | https://url | .> --note "<one-line what's new>" --out ./cards --base-url https://host/cards/ --json
 
 - `.` resolves the current directory's `origin` remote (must be on GitHub).
 - `--note` becomes its own "What's new" card. Write it as a human would post it; keep it under ~120 chars.

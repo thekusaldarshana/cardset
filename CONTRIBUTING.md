@@ -4,7 +4,7 @@ Thanks for helping. Small, focused pull requests get reviewed fastest.
 
 ## Setup
 ```bash
-git clone https://github.com/remeinium/cardset && cd cardset
+git clone https://github.com/thekusaldarshana/cardset && cd cardset
 npm ci
 npm test            # unit and security tests, no network needed
 ```

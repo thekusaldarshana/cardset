@@ -8,7 +8,7 @@
 No AI-drawn images. Every number comes from GitHub or the page itself.
 
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue.svg)](LICENSE)
-[![CI](https://github.com/remeinium/cardset/actions/workflows/ci.yml/badge.svg)](https://github.com/remeinium/cardset/actions/workflows/ci.yml)
+[![CI](https://github.com/thekusaldarshana/cardset/actions/workflows/ci.yml/badge.svg)](https://github.com/thekusaldarshana/cardset/actions/workflows/ci.yml)
 
 [Quick start](#quick-start) · [Usage](#usage) · [How it works](#how-it-works) · [For agents](#for-ai-agents) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md)
 </div>
@@ -57,7 +57,7 @@ static share page. It runs on your machine: no account, no server, no image mode
 **Needs:** Node.js 20 or newer, and a Chromium browser. FFmpeg is optional (only for `--reel`).
 
 ```bash
-npm install -g @thekusaldarshana/cardset
+npm install -g @opendx/cardset
 npx playwright-core install chromium     # once, if you have no Chrome/Chromium installed
 cardset honojs/hono --out ./hono-cards
 ```
@@ -68,7 +68,7 @@ Open `./hono-cards/pack.html` to see everything, or post the PNGs directly.
 <summary>Without installing</summary>
 
 ```bash
-npx @thekusaldarshana/cardset honojs/hono --out ./hono-cards
+npx @opendx/cardset honojs/hono --out ./hono-cards
 ```
 </details>
 
@@ -149,7 +149,7 @@ Bug reports and pull requests are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.m
 issue, follow [SECURITY.md](SECURITY.md).
 
 ```bash
-git clone https://github.com/remeinium/cardset && cd cardset
+git clone https://github.com/thekusaldarshana/cardset && cd cardset
 npm ci && npm test
 ```
 

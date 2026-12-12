@@ -2,7 +2,7 @@
 
 ## Reporting a vulnerability
 Please **do not** open a public issue. Use GitHub's private reporting: **Security → Report a vulnerability** on
-[this repository](https://github.com/remeinium/cardset/security/advisories/new). Include what you did, what you expected,
+[this repository](https://github.com/thekusaldarshana/cardset/security/advisories/new). Include what you did, what you expected,
 and what happened. You will get a reply within 7 days.
 
 ## Scope
