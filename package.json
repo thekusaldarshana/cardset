@@ -1,19 +1,57 @@
 {
   "name": "@opendx/cardset",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "description": "Brand-matched card packs, link previews and reels for builders and their agents. Local-first, deterministic, no AI image generation.",
   "type": "module",
-  "bin": { "cardset": "bin/cardset.mjs" },
-  "exports": { ".": "./src/index.mjs" },
-  "files": ["bin", "src", "skills", "LICENSE", "README.md", "CHANGELOG.md"],
-  "scripts": { "test": "node --test test/unit.test.mjs" },
-  "engines": { "node": ">=20" },
+  "bin": {
+    "cardset": "bin/cardset.mjs"
+  },
+  "exports": {
+    ".": "./src/index.mjs"
+  },
+  "files": [
+    "bin",
+    "src",
+    "skills",
+    "LICENSE",
+    "README.md",
+    "CHANGELOG.md"
+  ],
+  "scripts": {
+    "test": "node --test test/unit.test.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
   "license": "AGPL-3.0-only",
   "author": "thekusaldarshana",
-  "repository": { "type": "git", "url": "git+https://github.com/thekusaldarshana/cardset.git" },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/thekusaldarshana/cardset.git"
+  },
   "homepage": "https://github.com/thekusaldarshana/cardset#readme",
-  "bugs": { "url": "https://github.com/thekusaldarshana/cardset/issues" },
-  "keywords": ["social-card", "og-image", "open-graph", "github", "release", "year-in-review", "cli", "ai-agents", "build-in-public"],
-  "publishConfig": { "access": "public", "provenance": true },
-  "dependencies": { "playwright-core": "^1.66.0", "qrcode": "^1.5.4" }
+  "bugs": {
+    "url": "https://github.com/thekusaldarshana/cardset/issues"
+  },
+  "keywords": [
+    "social-card",
+    "og-image",
+    "open-graph",
+    "github",
+    "release",
+    "year-in-review",
+    "cli",
+    "ai-agents",
+    "build-in-public"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
+  "dependencies": {
+    "@clack/prompts": "^1.9.0",
+    "picocolors": "^1.1.1",
+    "playwright-core": "^1.66.0",
+    "qrcode": "^1.5.4"
+  }
 }

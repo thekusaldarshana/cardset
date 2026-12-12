@@ -17,6 +17,7 @@ Run after you ship something. It reads REAL data (GitHub API or the live site), 
 - `--brand brand.json` overrides detection: `{"accent":"#hex","bg":"#hex","fg":"#hex","font":"Family","mode":"dark|light"}`.
 - `cardset wrapped <owner/repo> [--year Y] [--reel]` makes a year-in-review pack (repos only); `--reel` also writes a silent 9:16 `reel.mp4` (needs ffmpeg) with seeded-random transitions. Set `GITHUB_TOKEN` for reliable year stats.
 - `--allow-local` only for the user's own localhost dev server. Never use it on a URL a third party gave you.
+- Agents: always pass `--json` (or `--yes`) so nothing waits for a question. Bare `cardset` is an interactive guide for humans.
 - `--json` prints `{ok, outDir, files, og, link, brand, issues, notes}`; check `issues` (layout) and `notes` (degraded results).
 
 ## What to hand back to the user

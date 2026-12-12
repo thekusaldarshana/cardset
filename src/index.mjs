@@ -27,33 +27,34 @@ async function classify(input) {
   return { type: 'site', value: /^https?:\/\//i.test(s) ? s : `https://${s}` };
 }
 
-export async function generate(input, { out, note, brandOverride = {}, allowLocal = false, attribution = true, baseUrl, browser: given, mode = 'pack', reel = false, seed, year = new Date().getFullYear() } = {}) {
+export async function generate(input, { out, note, brandOverride = {}, allowLocal = false, attribution = true, baseUrl, browser: given, mode = 'pack', reel = false, seed, year = new Date().getFullYear(), share = true, onStep = () => {} } = {}) {
   const t0 = Date.now(); const timings = {}; const lap = k => { timings[k] = Date.now() - t0; };
-  const browser = given || await launch();
+  // onStep(id, 'start' | 'done', detail): lets a UI show progress without the engine knowing about any UI.
+  const step = async (id, fn, detail = r => undefined) => { onStep(id, 'start'); try { const r = await fn(); onStep(id, 'done', detail(r)); return r; } catch (e) { onStep(id, 'fail', e.message); throw e; } };
+  const browser = given || await step('browser', () => launch());
   const notes = [];
   try {
     const kind = await classify(input);
     let repo = null, site = null;
     if (kind.type === 'repo') {
-      repo = await extractRepo(browser, kind.value); lap('repo');
+      repo = await step('repo', () => extractRepo(browser, kind.value), r => ({ name: r.fullName, stars: r.stars, language: r.primaryLanguage, weeklySource: r.weeklySource })); lap('repo');
       if (repo.homepage && /^https?:\/\//i.test(repo.homepage)) {
-        try { site = await extractSite(browser, repo.homepage, { allowLocal }); lap('homepage'); }
+        try { site = await step('site', () => extractSite(browser, repo.homepage, { allowLocal }), () => ({ url: repo.homepage })); lap('homepage'); }
         catch (e) { notes.push(`Homepage skipped (${repo.homepage}): ${e.message}`); }
       }
-    } else { site = await extractSite(browser, kind.value, { allowLocal }); lap('site'); }
+    } else { site = await step('site', () => extractSite(browser, kind.value, { allowLocal }), () => ({ url: kind.value })); lap('site'); }
 
     if (repo && !repo.avatar) notes.push(`Owner avatar unavailable (${repo.avatarError || 'unknown'}); cards render without it.`);
     if (site?.partial) notes.push('Site was slow to load; extracted from a partially loaded page.');
-    const brand = buildBrand({ site, repo, override: brandOverride });
-    const font = await resolveFont(browser, brand.families.heading); lap('brand');
+    const { brand, font } = await step('brand', async () => { const b = buildBrand({ site, repo, override: brandOverride }); return { brand: b, font: await resolveFont(browser, b.families.heading) }; }, r => ({ accent: r.brand.accent, mode: r.brand.mode, font: r.font.family })); lap('brand');
     const pack = mode === 'wrapped' ? (repo ? await wrappedCards({ repo, brand, font, attribution, year }) : (() => { throw new Error('wrapped mode needs a GitHub repo (or a local clone of one) for now.'); })()) : repo ? await repoCards({ repo, site, brand, font, note, attribution }) : await siteCards({ site, brand, font, note, attribution });
     const og0 = mode === 'wrapped' ? note || `${year} in review: ${pack.stats.commits} commits, ${pack.stats.active} active weeks.` : note;
     const items = pack.cards.map(c => ({ id: c.id, file: `card-${c.page}-${c.id}.png`, w: pack.W, h: pack.H, html: pack.shell(c) }));
-    items.push({ id: 'og', file: 'og.png', w: 1200, h: 630, html: ogCard({ kind: pack.kind === 'wrapped' ? 'repo' : pack.kind, repo, site, brand, font, note: og0, attribution }) });
-    const rendered = await renderAll(browser, items, out); lap('render');
+    if (share) items.push({ id: 'og', file: 'og.png', w: 1200, h: 630, html: ogCard({ kind: pack.kind === 'wrapped' ? 'repo' : pack.kind, repo, site, brand, font, note: og0, attribution }) });
+    const rendered = await step('render', () => renderAll(browser, items, out), r => ({ count: r.length })); lap('render');
 
     let reelInfo = null;
-    if (reel) { try { reelInfo = makeReel({ files: rendered.filter(r => r.id !== 'og').map(r => r.file), out: path.join(out, 'reel.mp4'), seed: seed || String(input), bg: brand.bg }); } catch (e) { notes.push('Reel skipped: ' + e.message); } }
+    if (reel) { try { reelInfo = await step('reel', async () => makeReel({ files: rendered.filter(r => r.id !== 'og').map(r => r.file), out: path.join(out, 'reel.mp4'), seed: seed || String(input), bg: brand.bg }), r => ({ transitions: r.transitions })); } catch (e) { notes.push('Reel skipped: ' + e.message); } }
     const issues = rendered.flatMap(r => r.issues.map(i => `${r.id}: ${i}`));
     const meta = {
       input, kind: pack.kind, link: pack.link, generatedAt: new Date().toISOString(),
@@ -67,18 +68,20 @@ export async function generate(input, { out, note, brandOverride = {}, allowLoca
       } : undefined,
       reel: reelInfo, issues, notes: [...notes, ...brand.notes], timingsMs: timings,
     };
-    const base = baseUrl ? baseUrl.replace(/\/?$/, '/') : null;
-    if (!base) meta.notes.push('No --base-url given: share.html uses a relative og:image, which link-preview crawlers will NOT resolve. Re-run with --base-url https://where-you-host-it/');
-    const ogUrl = base ? `${base}og.png` : 'og.png';
-    await fs.writeFile(path.join(out, 'snippet.html'),
-`<!-- Option A: paste into the <head> of YOUR OWN page (tap on the preview then goes straight to your site, no middleman).
-     Upload og.png first. Tapping a link preview opens the URL that was POSTED; the image only decorates it. -->
-<meta property="og:image" content="${esc(ogUrl.startsWith('http') ? ogUrl : 'https://YOUR-SITE/og.png')}">
-<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
-<meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:image" content="${esc(ogUrl.startsWith('http') ? ogUrl : 'https://YOUR-SITE/og.png')}">
-`);
-    await fs.writeFile(path.join(out, 'share.html'), shareHtml({ meta, rendered, ogUrl, base, repo, site, note }));
+    if (share) {
+      const base = baseUrl ? baseUrl.replace(/\/?$/, '/') : null;
+      if (!base) meta.notes.push('No --base-url given: share.html uses a relative og:image, which link-preview crawlers will NOT resolve. Re-run with --base-url https://where-you-host-it/');
+      const ogUrl = base ? `${base}og.png` : 'og.png';
+      await fs.writeFile(path.join(out, 'snippet.html'),
+  `<!-- Option A: paste into the <head> of YOUR OWN page (tap on the preview then goes straight to your site, no middleman).
+       Upload og.png first. Tapping a link preview opens the URL that was POSTED; the image only decorates it. -->
+  <meta property="og:image" content="${esc(ogUrl.startsWith('http') ? ogUrl : 'https://YOUR-SITE/og.png')}">
+  <meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="${esc(ogUrl.startsWith('http') ? ogUrl : 'https://YOUR-SITE/og.png')}">
+  `);
+      await fs.writeFile(path.join(out, 'share.html'), shareHtml({ meta, rendered, ogUrl, base, repo, site, note }));
+    }
     await fs.writeFile(path.join(out, 'pack.html'), galleryHtml(meta, rendered));
     await fs.writeFile(path.join(out, 'cardset.json'), JSON.stringify(meta, null, 2));
     return { ...meta, outDir: out, files: rendered.map(r => r.file) };

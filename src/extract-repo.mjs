@@ -1,4 +1,21 @@
+import { execFileSync } from 'node:child_process';
 import { toDataUrl } from './net.mjs';
+
+export class RateLimitError extends Error {
+  constructor(msg, resetAt) { super(msg); this.name = 'RateLimitError'; this.resetAt = resetAt; }
+}
+
+// Token lookup order: GITHUB_TOKEN, GH_TOKEN, then the GitHub CLI's own login (`gh auth token`), if installed.
+// The token only ever goes to api.github.com, as a Bearer header.
+let cachedToken;
+export function githubToken() {
+  if (cachedToken !== undefined) return cachedToken;
+  cachedToken = process.env.GITHUB_TOKEN || process.env.GH_TOKEN || null;
+  if (!cachedToken) {
+    try { cachedToken = execFileSync('gh', ['auth', 'token'], { stdio: ['ignore', 'pipe', 'ignore'], timeout: 3000 }).toString().trim() || null; } catch { cachedToken = null; }
+  }
+  return cachedToken;
+}
 
 export function parseRepoRef(input) {
   const m = String(input).trim().match(/^(?:https?:\/\/(?:www\.)?github\.com\/)?([A-Za-z0-9-]+)\/([A-Za-z0-9_.-]+?)(?:\.git)?(?:[\/?#].*)?$/);
@@ -8,14 +25,14 @@ export function parseRepoRef(input) {
 const API = 'https://api.github.com';
 async function gh(path, { allow404 = false } = {}) {
   const headers = { accept: 'application/vnd.github+json', 'user-agent': 'cardset/0.1', 'x-github-api-version': '2022-11-28' };
-  if (process.env.GITHUB_TOKEN) headers.authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
+  const token = githubToken(); if (token) headers.authorization = `Bearer ${token}`;
   // A stalled connection must never freeze a run: every call gets a hard 12s limit.
   const res = await fetch(API + path, { headers, signal: AbortSignal.timeout(12_000) });
   if (res.status === 404 && allow404) return { res, data: null };
   if (res.status === 403 || res.status === 429) {
     if (res.headers.get('x-ratelimit-remaining') === '0') {
       const reset = new Date(+res.headers.get('x-ratelimit-reset') * 1000).toISOString();
-      throw new Error(`GitHub rate limit hit (resets ${reset}). Set GITHUB_TOKEN to raise the limit.`);
+      throw new RateLimitError(`GitHub rate limit hit (resets ${reset}). Set GITHUB_TOKEN (or run \`gh auth login\`) to raise the limit from 60 to 5,000 requests an hour.`, reset);
     }
   }
   if (res.status === 404) throw new Error(`Repo not found (or private): ${path}`);
@@ -27,6 +44,28 @@ const lastPage = res => {
   const m = (res.headers.get('link') || '').match(/[?&]page=(\d+)>; rel="last"/);
   return m ? +m[1] : null;
 };
+
+// Weekly non-merge commit counts for the last 52 weeks from /commits (max 10 pages x 100 = 1000 commits).
+export async function weeklyFromCommits(base, now = new Date()) {
+  const weekMs = 7 * 864e5;
+  const startOfWeek = d => { const x = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate())); x.setUTCDate(x.getUTCDate() - x.getUTCDay()); return x.getTime(); };
+  const last = startOfWeek(now), first = last - 51 * weekMs;
+  const counts = new Array(52).fill(0);
+  let seen = 0;
+  for (let page = 1; page <= 10; page++) {
+    const { data } = await gh(`${base}/commits?per_page=100&page=${page}&since=${new Date(first).toISOString()}`);
+    if (!Array.isArray(data) || !data.length) break;
+    for (const c of data) {
+      if ((c.parents || []).length > 1) continue;
+      const at = Date.parse(c.commit?.author?.date || '');
+      if (Number.isNaN(at)) continue;
+      const i = Math.floor((startOfWeek(new Date(at)) - first) / weekMs);
+      if (i >= 0 && i < 52) { counts[i]++; seen++; }
+    }
+    if (data.length < 100) break;
+  }
+  return { weekly: counts, weeklyStarts: counts.map((_, i) => (first + i * weekMs) / 1000), seen };
+}
 
 export async function extractRepo(browser, input) {
   const ref = parseRepoRef(input);
@@ -41,12 +80,17 @@ export async function extractRepo(browser, input) {
     gh(`${base}/commits?per_page=6`).then(r => r.data).catch(() => []),
     gh(`${base}/releases?per_page=100`).then(r => r.data).catch(() => []),
   ]);
-  // commit_activity is computed lazily by GitHub: 202 first, data later.
-  let weekly = null, weeklyStarts = null;
+  // commit_activity is computed lazily by GitHub: 202 first, data later. Rate-limit errors must surface, never be swallowed.
+  let weekly = null, weeklyStarts = null, weeklySource = null;
   for (let i = 0; i < 6 && !weekly; i++) {
-    const r = await gh(`${base}/stats/commit_activity`).catch(() => null);
-    if (r?.data && Array.isArray(r.data) && r.data.length) { weekly = r.data.map(w => w.total); weeklyStarts = r.data.map(w => w.week); }
-    else await new Promise(r => setTimeout(r, 2000));
+    const r = await gh(`${base}/stats/commit_activity`).catch(e => { if (e instanceof RateLimitError) throw e; return null; });
+    if (r?.data && Array.isArray(r.data) && r.data.length) { weekly = r.data.map(w => w.total); weeklyStarts = r.data.map(w => w.week); weeklySource = 'commit_activity'; }
+    else if (i < 5) await new Promise(r => setTimeout(r, 2000));
+  }
+  // Fallback: count this year's commits ourselves from the commits API (same definition: no merges, author date, weeks start Sunday UTC).
+  if (!weekly) {
+    const fb = await weeklyFromCommits(base).catch(e => { if (e instanceof RateLimitError) throw e; return null; });
+    if (fb) { weekly = fb.weekly; weeklyStarts = fb.weeklyStarts; weeklySource = 'commits-api'; }
   }
   const contributorCount = contribs ? (lastPage(contribs.res) ?? (Array.isArray(contribs.data) ? contribs.data.length : null)) : null;
   const commitCount = commitsHead ? (lastPage(commitsHead.res) ?? (Array.isArray(commitsHead.data) ? commitsHead.data.length : null)) : null;
@@ -67,7 +111,7 @@ export async function extractRepo(browser, input) {
     stars: repo.stargazers_count, forks: repo.forks_count, watchers: repo.subscribers_count, issues: repo.open_issues_count,
     createdAt: repo.created_at, pushedAt: repo.pushed_at, license: repo.license?.spdx_id || null, archived: repo.archived,
     primaryLanguage: repo.language, languages, contributors: contributorCount, commits: commitCount,
-    weekly, weeklyStarts, releases: (Array.isArray(relList) ? relList : []).filter(r => !r.draft && r.published_at).map(r => ({ tag: r.tag_name, at: r.published_at, pre: r.prerelease })), avatar, avatarColor, avatarError,
+    weekly, weeklyStarts, weeklySource, releases: (Array.isArray(relList) ? relList : []).filter(r => !r.draft && r.published_at).map(r => ({ tag: r.tag_name, at: r.published_at, pre: r.prerelease })), avatar, avatarColor, avatarError,
     release: release ? { tag: release.tag_name, name: release.name, body: release.body || '', at: release.published_at } : null,
     recentCommits: (recent || []).map(c => ({ msg: (c.commit?.message || '').split('\n')[0].slice(0, 90), at: c.commit?.author?.date })),
   };

@@ -19,7 +19,7 @@ export function wrappedStats(repo, year) {
 
 export async function wrappedCards({ repo, brand, font, attribution, year }) {
   const st = wrappedStats(repo, year);
-  if (!st) throw new Error(`No ${year} commit statistics for ${repo.fullName} (GitHub only exposes the last 52 weeks, and big repos can return none).`);
+  if (!st) throw new Error(`No ${year} commit statistics for ${repo.fullName} (only the last 52 weeks are available, and this repo has no commits in ${year} within them).`);
   const W = 1080, H = 1350, cards = [];
   const push = (id, bodyHtml) => cards.push({ id, left: repo.fullName, bodyHtml });
   const day = d => d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });

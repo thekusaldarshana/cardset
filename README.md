@@ -59,10 +59,14 @@ static share page. It runs on your machine: no account, no server, no image mode
 ```bash
 npm install -g @opendx/cardset
 npx playwright-core install chromium     # once, if you have no Chrome/Chromium installed
-cardset thekusaldarshana/rebadge --out ./rebadge-cards
+cardset                                   # guided: it asks, you pick
+cardset thekusaldarshana/rebadge          # or go straight there
 ```
 
-Open `./rebadge-cards/pack.html` to see everything, or post the PNGs directly.
+Run bare `cardset` in a terminal and it walks you through it: source, what to make, extras, a summary, then a confirm. Open `pack.html` in the output folder to see everything, or post the PNGs directly.
+
+<p align="center"><img src="docs/assets/cli-flow.png" alt="The guided cardset flow: logo, source, mode, extras, summary and confirmation" width="760"></p>
+<p align="center"><img src="docs/assets/cli-result.png" alt="Live progress with timings, the list of files written, and next steps" width="760"></p>
 
 <details>
 <summary>Without installing</summary>
@@ -82,19 +86,24 @@ npx @opendx/cardset thekusaldarshana/rebadge --out ./rebadge-cards
 ## Usage
 
 ```bash
-cardset <owner/repo | https://url | path> [options]
+cardset                                      # guided mode (needs a terminal)
+cardset <owner/repo | https://url | .> [options]
 cardset wrapped <owner/repo> [--year 2026] [--reel]
 ```
 
+Flags answer questions ahead of time: the guided flow only asks about what you did not pass. Add `--yes` to skip every question and the confirmation. With no terminal (CI, pipes, agents) it never prompts and prints plain lines, or JSON with `--json`.
+
 | Option | What it does |
 |---|---|
-| `--out <dir>` | Output folder (default `./cardset-out/<name>`) |
-| `--note "<text>"` | Adds a "What's new" card with your own words |
+| `-o, --out <dir>` | Output folder (default `./cardset-out/<name>`) |
+| `-n, --note "<text>"` | Adds a "What's new" card with your own words |
 | `--brand <file>` | Override detection: `{ "accent":"#hex","bg":"#hex","fg":"#hex","font":"Family","mode":"dark\|light" }` |
 | `--base-url <url>` | Where you will host the folder. Needed so link previews get an absolute `og:image` |
 | `--reel` | Also write `reel.mp4` (1080×1920, silent, needs FFmpeg) |
 | `--seed <text>` | Change the reel's transition choices |
 | `--year <YYYY>` | (`wrapped`) year to review, default current |
+| `--no-share` | Skip `og.png`, `share.html` and `snippet.html` |
+| `-y, --yes` | No questions, use flags and defaults |
 | `--allow-local` | Allow `localhost` / private URLs, for your own dev server only |
 | `--no-attribution` | Hide the small "made with cardset" footer |
 | `--json` | Machine-readable result for scripts and agents |
@@ -102,7 +111,7 @@ cardset wrapped <owner/repo> [--year 2026] [--reel]
 **A site instead of a repo:** `cardset https://your-site.dev --note "v2 is live"`.
 **Current repo:** `cardset .` (reads the `origin` remote; it must be on GitHub).
 
-Set `GITHUB_TOKEN` to raise GitHub's anonymous rate limit (60 requests/hour) and to make year statistics reliable.
+`GITHUB_TOKEN` or `GH_TOKEN` (or a logged-in `gh` CLI, which cardset picks up on its own) raises GitHub's anonymous limit from 60 to 5,000 requests an hour. Without one, `wrapped` falls back to counting commits itself; if GitHub's limit is hit, you get an error that says so and how to fix it.
 
 ### Getting a link preview that works
 
@@ -148,7 +157,7 @@ The output lists the files, detected brand, layout `issues` and degraded-result 
 
 - Brand colours are a best guess and can be wrong; use `--brand` to fix them.
 - Fonts are Latin-subset. Proprietary fonts fall back to Inter.
-- GitHub's statistics can lag, and very large repos may return none (the `wrapped` command then says so).
+- `wrapped` covers the last 52 weeks. GitHub's statistics can lag; cardset then counts commits itself (up to 1,000), so very large repos are approximate.
 - One gap in the SSRF guard: DNS rebinding between the check and the browser's lookup. Do not run `cardset` against hostile URLs on a network you cannot isolate.
 - `wrapped` works for GitHub repos only for now.
 

@@ -20,11 +20,13 @@ function findChrome() {
   return null;
 }
 
+export class NoBrowserError extends Error { constructor() { super('No Chromium found. cardset renders with a headless Chromium.'); this.name = 'NoBrowserError'; } }
+
 export async function launch() {
   try { return await chromium.launch(); }
   catch {
     const exe = findChrome();
-    if (!exe) throw new Error('No Chromium found. Run: npx playwright-core install chromium  (or set CARDSET_CHROME)');
+    if (!exe) throw new NoBrowserError();
     return chromium.launch({ executablePath: exe });
   }
 }

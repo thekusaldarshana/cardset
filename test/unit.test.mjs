@@ -4,7 +4,8 @@ import http from 'node:http';
 import { isPrivateIp, assertPublicUrl, safeFetch, BlockedUrlError } from '../src/net.mjs';
 import { parseColor, contrast, ensureContrast, luminance } from '../src/color.mjs';
 import { pickAccent, buildBrand } from '../src/brand.mjs';
-import { parseRepoRef } from '../src/extract-repo.mjs';
+import { parseRepoRef, weeklyFromCommits, RateLimitError } from '../src/extract-repo.mjs';
+import { parseCli, UsageError } from '../src/cli/args.mjs';
 import { fmt, esc } from '../src/templates.mjs';
 
 test('isPrivateIp: private/reserved ranges are blocked, public are not', () => {
@@ -94,4 +95,48 @@ test('wrappedStats: leading empty weeks (before the first commit) are not counte
   const repo = { weekly: [0, 0, 4, 0, 2], weeklyStarts: [t('2026-01-04'), t('2026-01-11'), t('2026-01-18'), t('2026-01-25'), t('2026-02-01')], releases: [] };
   const s = wrappedStats(repo, 2026);
   assert.equal(s.weeks.length, 3); assert.equal(s.active, 2); assert.equal(s.commits, 6);
+});
+
+test('cli args: subcommand, flags, and which prompts the flags already answer', () => {
+  const a = parseCli(['wrapped', 'a/b', '--reel', '-y', '--year', '2025', '-o', 'x']);
+  assert.equal(a.input, 'a/b'); assert.equal(a.given.mode, 'wrapped'); assert.equal(a.given.reel, true);
+  assert.equal(a.yes, true); assert.equal(a.year, 2025); assert.equal(a.given.out, 'x');
+  const b = parseCli(['a/b']);
+  assert.equal(b.given.mode, null); assert.equal(b.given.reel, undefined); assert.equal(b.attribution, true);
+  assert.equal(parseCli(['a/b', '--no-share']).given.share, false);
+  assert.equal(parseCli([]).input, null);
+});
+
+test('cli args: bad input is a usage error, not a crash', () => {
+  assert.throws(() => parseCli(['--bogus']), UsageError);
+  assert.throws(() => parseCli(['a/b', 'c/d']), UsageError);
+  assert.throws(() => parseCli(['a/b', '--year', 'abc']), UsageError);
+  assert.throws(() => parseCli(['a/b', '--year', '1999']), UsageError);
+});
+
+function mockGithub(handler) {
+  const real = globalThis.fetch;
+  globalThis.fetch = async url => handler(new URL(url));
+  return () => { globalThis.fetch = real; };
+}
+const json = (body, status = 200, headers = {}) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', ...headers } });
+
+test('weeklyFromCommits: buckets by Sunday-UTC week, skips merges, ignores commits outside the window', async () => {
+  const now = new Date('2026-12-12T12:00:00Z'); // Saturday; its week starts Sunday 2026-12-06
+  const c = (date, parents = 1) => ({ commit: { author: { date } }, parents: Array(parents).fill({}) });
+  const restore = mockGithub(() => json([c('2026-12-07T10:00:00Z'), c('2026-12-06T00:00:01Z'), c('2026-12-02T10:00:00Z'), c('2026-12-08T10:00:00Z', 2), c('2020-01-01T00:00:00Z')]));
+  try {
+    const r = await weeklyFromCommits('/repos/o/n', now);
+    assert.equal(r.weekly.length, 52);
+    assert.equal(r.weekly[51], 2);            // week of Dec 6: two normal commits, the merge is skipped
+    assert.equal(r.weekly[50], 1);            // week of Nov 29
+    assert.equal(r.seen, 3);                  // the 2020 commit fell outside the 52 weeks
+    assert.equal(new Date(r.weeklyStarts[51] * 1000).toISOString(), '2026-12-06T00:00:00.000Z');
+  } finally { restore(); }
+});
+
+test('rate limits surface as RateLimitError with an actionable message instead of being swallowed', async () => {
+  const restore = mockGithub(() => json({ message: 'rate limited' }, 403, { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': '1800000000' }));
+  try { await assert.rejects(() => weeklyFromCommits('/repos/o/n'), e => e instanceof RateLimitError && /GITHUB_TOKEN/.test(e.message)); }
+  finally { restore(); }
 });

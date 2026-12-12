@@ -1,0 +1,51 @@
+import fs from 'node:fs';
+import pc from 'picocolors';
+import { logo } from './logo.mjs';
+
+export const VERSION = JSON.parse(fs.readFileSync(new URL('../../package.json', import.meta.url), 'utf8')).version;
+
+export function HELP(tty) {
+  const h = s => pc.bold(s), c = s => pc.cyan(s), d = s => pc.dim(s);
+  const row = (l, r) => `  ${c(l.padEnd(24))}${r}`;
+  return [
+    tty ? '\n' + logo() + '\n' : '',
+    `${h('cardset')} ${d('v' + VERSION)}  turn a GitHub repo or live site into brand-matched launch cards`,
+    '',
+    h('Usage'),
+    `  cardset                         ${d('interactive: it asks, you pick')}`,
+    `  cardset ${c('<repo | url | .>')} [options]`,
+    `  cardset wrapped ${c('<owner/repo>')} [options]   ${d('year in review')}`,
+    '',
+    h('Source'),
+    row('owner/repo', 'a GitHub repository'),
+    row('https://…', 'a live website'),
+    row('.', "this folder's git origin (must be on GitHub)"),
+    '',
+    h('Options'),
+    row('-o, --out <dir>', 'output folder (default: ./cardset-out/<name>)'),
+    row('-n, --note "<text>"', 'a "what\'s new" message, shown on its own card'),
+    row('    --base-url <url>', 'where you will host the folder; makes link previews work'),
+    row('    --brand <file>', 'brand.json override: accent, bg, fg, font, mode'),
+    row('    --reel', 'also write reel.mp4 (9:16, silent; needs ffmpeg)'),
+    row('    --seed <text>', 'reel transition seed (default: from the name)'),
+    row('    --year <YYYY>', 'wrapped: year to review (default: this year)'),
+    row('    --no-share', 'skip og.png, share.html and snippet.html'),
+    row('    --no-attribution', 'hide the "made with cardset" footer'),
+    row('    --allow-local', 'allow localhost / private URLs (your own dev server)'),
+    row('-y, --yes', 'no questions: use flags and defaults'),
+    row('    --json', 'machine-readable result on stdout (for agents)'),
+    row('-v, --version', 'print the version'),
+    '',
+    h('Examples'),
+    `  ${d('$')} cardset                                  ${d('guided')}`,
+    `  ${d('$')} cardset vercel/next.js --note "v16 is out"`,
+    `  ${d('$')} cardset wrapped you/your-repo --reel --yes`,
+    '',
+    h('Environment'),
+    row('GITHUB_TOKEN / GH_TOKEN', 'raises GitHub rate limits (60 → 5,000/h); `gh auth` is used if found'),
+    row('CARDSET_CHROME', 'path to an existing Chrome/Chromium'),
+    row('NO_COLOR', 'disable colours'),
+    '',
+    d('Docs: https://github.com/thekusaldarshana/cardset'),
+  ].filter(l => l !== undefined).join('\n');
+}
