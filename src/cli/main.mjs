@@ -11,6 +11,10 @@ import { parseCli, UsageError } from './args.mjs';
 import { logo } from './logo.mjs';
 import { HELP, VERSION, MCP_HELP } from './help.mjs';
 import { explain } from './errors.mjs';
+import { openInBrowser } from './open.mjs';
+import { deleteCreation } from '../cloud.mjs';
+import { classify } from '../index.mjs';
+import { pathToFileURL } from 'node:url';
 
 const tag = pc.bgCyan(pc.black(' cardset '));
 const dim = pc.dim;
@@ -39,18 +43,27 @@ function validateSource(v) {
 }
 const isRepoInput = v => v === '.' || (!!parseRepoRef(v) && (!/^https?:\/\//i.test(v) || /^https?:\/\/(www\.)?github\.com\//i.test(v)));
 
-const defaultOut = input => path.join('cardset-out', String(input).replace(/^https?:\/\//, '').replace(/[^A-Za-z0-9._-]+/g, '_').slice(0, 60));
+// ./cardset/out/<owner>/<repo>/ for repos, ./cardset/out/sites/<host>/ for websites.
+async function defaultOutFor(input) {
+  const k = await classify(input).catch(() => null);
+  const safe = x => String(x).replace(/[^A-Za-z0-9._-]+/g, '_').slice(0, 80) || 'out';
+  if (k?.type === 'repo') { const [o, n] = k.value.split('/'); return path.join('cardset', 'out', safe(o), safe(n)); }
+  if (k?.type === 'site') { let h = k.value; try { h = new URL(k.value).host; } catch { /* keep */ } return path.join('cardset', 'out', 'sites', safe(h)); }
+  return path.join('cardset', 'out', safe(input));
+}
 
 function bail(v) { if (p.isCancel(v)) { p.cancel('Cancelled. Nothing was written.'); process.exit(0); } return v; }
 
 // ---------------------------------------------------------------- generation with a progress thread
 const LABELS = {
   browser: ['Starting headless Chromium', 'Browser ready'],
-  repo: ['Reading the GitHub repository', d => `Read ${pc.bold(d.name)}${d.stars != null ? dim(` · ★ ${d.stars}`) : ''}${d.language ? dim(` · ${d.language}`) : ''}`],
+  repo: ['Reading the GitHub repository', d => `Read ${pc.bold(d.name)}${d.stars != null ? dim(` · ★ ${d.stars}`) : ''}${d.language ? dim(` · ${d.language}`) : ''}${d.rate ? dim(d.rate.authed ? ` · signed in, ${d.rate.remaining.toLocaleString('en-US')} of ${d.rate.limit.toLocaleString('en-US')} GitHub requests left this hour` : ` · not signed in, ${d.rate.remaining} of ${d.rate.limit} requests left (run gh auth login for more)`) : ''}`],
   site: ['Reading the live site', d => `Read ${pc.bold(hostOf(d.url))}`],
   brand: ['Matching the brand', d => `Brand matched ${swatch(d.accent)} ${pc.bold(d.accent)}${dim(` · ${d.mode} · ${d.font}`)}`],
   render: ['Rendering images', d => `Rendered ${pc.bold(d.count)} images`],
   reel: ['Cutting the reel', d => `Reel cut${dim(` · ${d.transitions.length} seeded transitions`)}`],
+  carousel: ['Filming the carousel, one full turn', d => `Carousel filmed${dim(` · ${d.cards} cards, ${d.seconds}s`)}`],
+  cloud: ['Uploading to OpenDX', d => `Uploaded ${dim('· ' + hostOf(d.url))}`],
 };
 function swatch(hex) {
   const m = /^#?([0-9a-f]{6})$/i.exec(hex || ''); if (!m || !pc.isColorSupported) return '■';
@@ -63,7 +76,8 @@ async function runPretty(input, opts) {
     const [busy, done] = LABELS[id] || [id, id];
     if (phase === 'start') { s = p.spinner(); t0 = Date.now(); s.start(busy); }
     else if (phase === 'done') { s?.stop(`${typeof done === 'function' ? done(detail || {}) : done} ${dim(secs(Date.now() - t0))}`); s = null; }
-    else if (phase === 'fail') { s?.error(`${busy} failed`); s = null; }
+    else if (phase === 'progress') { if (id === 'carousel') s?.message(`${busy} ${dim(detail.pct + '%')}`); }
+    else if (phase === 'fail') { s?.error(`${busy} failed${id === 'carousel' || id === 'cloud' || id === 'reel' ? dim(' (continuing without it)') : ''}`); s = null; }
   };
   return generate(input, { ...opts, onStep });
 }
@@ -71,7 +85,7 @@ async function runPretty(input, opts) {
 // ---------------------------------------------------------------- the interactive thread
 async function ask(cli, env) {
   const g = cli.given;
-  const a = { input: cli.input, mode: g.mode || 'pack', out: g.out, note: g.note, baseUrl: g.baseUrl, reel: !!g.reel, share: g.share !== false };
+  const a = { input: cli.input, mode: g.mode || 'pack', out: g.out, note: g.note, baseUrl: g.baseUrl, reel: !!g.reel, carousel: !!g.carousel, share: g.share !== false, cloud: g.cloud };
 
   if (!a.input) {
     const here = localRepo();
@@ -109,35 +123,49 @@ async function ask(cli, env) {
   }
 
   const repoLike = isRepoInput(a.input);
-  if (!g.mode && repoLike) {
-    a.mode = bail(await p.select({
+  let everything = g.mode === 'all';
+  if (!g.mode) {
+    const choice = bail(await p.select({
       message: 'What should it make?',
       options: [
+        { value: 'everything', label: 'Everything', hint: repoLike ? 'launch cards, year in review, reel, carousel video, one page' : 'cards, reel, carousel video, one page' },
         { value: 'pack', label: 'Card pack', hint: 'swipeable cards for a launch or release' },
-        { value: 'wrapped', label: 'Year in review', hint: 'a "wrapped" pack from real commit data' },
+        ...(repoLike ? [{ value: 'wrapped', label: 'Year in review', hint: 'a "wrapped" pack from real commit data' }] : []),
       ],
     }));
+    if (choice === 'everything') { everything = true; a.mode = repoLike ? 'all' : 'pack'; } else a.mode = choice;
+  }
+  if (everything) {
+    a.share = g.share !== false; a.reel = g.reel ?? true; a.carousel = g.carousel ?? true;
+    if (!env.ffmpeg) { a.reel = false; a.carousel = false; p.log.warn('ffmpeg not found: skipping the reel and carousel video. Install ffmpeg to get them.'); }
+  } else if (g.reel === undefined && g.carousel === undefined && g.share === undefined) {
+    const need = hint => (env.ffmpeg ? hint : 'ffmpeg not found, install it to enable');
+    const picked = bail(await p.multiselect({
+      message: 'Also create', required: false, initialValues: ['share'],
+      options: [
+        { value: 'share', label: 'Link preview image', hint: 'og.png + snippet, shown on the page' },
+        { value: 'reel', label: 'Reel (9:16 video)', hint: need('silent, seeded-random transitions'), disabled: !env.ffmpeg },
+        { value: 'carousel', label: 'Carousel video (16:9)', hint: need('one full turn of the coverflow'), disabled: !env.ffmpeg },
+      ],
+    }));
+    a.share = picked.includes('share'); a.reel = picked.includes('reel'); a.carousel = picked.includes('carousel');
   }
 
-  if (g.reel === undefined && g.share === undefined) {
-    const options = [
-      { value: 'share', label: 'Link preview + share page', hint: 'og.png, share.html, snippet.html' },
-      env.ffmpeg ? { value: 'reel', label: 'Reel (9:16 video)', hint: 'silent, seeded-random transitions' } : { value: 'reel', label: 'Reel (9:16 video)', hint: 'ffmpeg not found, install it to enable', disabled: true },
-    ];
-    const picked = bail(await p.multiselect({ message: 'Also create', options, initialValues: ['share'], required: false }));
-    a.share = picked.includes('share'); a.reel = picked.includes('reel');
+  if (a.cloud === undefined) {
+    const priv = env.privateRepos?.has(a.input);
+    a.cloud = bail(await p.confirm({ message: `Get a shareable link? ${dim(priv ? '(private repo: off by default)' : '(hosted on opendx.kusaldarshana.com, public to anyone with the link, delete any time)')}`, initialValue: !priv }));
+    if (a.cloud && priv) a.cloud = 'force';
   }
-
   if (a.note === undefined && a.mode === 'pack') {
     const n = bail(await p.text({ message: `What's new? ${dim('(optional, becomes its own card)')}`, placeholder: 'v1.2 adds dark mode, press enter to skip' }));
     a.note = n?.trim() || undefined;
   }
-  if (a.baseUrl === undefined && a.share) {
+  if (a.baseUrl === undefined && a.share && !a.cloud) {
     const b = bail(await p.text({ message: `Where will you host the output? ${dim('(optional, makes link previews work)')}`, placeholder: 'https://your-site.com/cards/, press enter to skip', validate: v => (!v || /^https?:\/\//i.test(v) ? undefined : 'Must start with http:// or https://') }));
     a.baseUrl = b?.trim() || undefined;
   }
   if (!a.out) {
-    const def = defaultOut(a.input);
+    const def = await defaultOutFor(a.input);
     a.out = bail(await p.text({ message: 'Output folder', placeholder: def, defaultValue: def })).trim() || def;
   }
   return a;
@@ -147,8 +175,9 @@ function summary(a, cli, env) {
   const exists = fs.existsSync(a.out) && fs.readdirSync(a.out).length > 0;
   const rows = [
     ['Source', a.input + (env.privateRepos?.has(a.input) ? pc.yellow('  private repo') : '')],
-    ['Makes', a.mode === 'wrapped' ? `Year in review ${cli.year || new Date().getFullYear()}` : 'Card pack (PNG)'],
-    ['Extras', [a.share && 'link preview + share page', a.reel && 'reel'].filter(Boolean).join(', ') || 'none'],
+    ['Makes', a.mode === 'wrapped' ? `Year in review ${cli.year || new Date().getFullYear()}` : a.mode === 'all' ? `Launch cards + ${cli.year || new Date().getFullYear()} in review` : 'Card pack (PNG)'],
+    ['Extras', ['one page', a.share && 'link preview', a.reel && 'reel', a.carousel && 'carousel video'].filter(Boolean).join(', ')],
+    ['Online', a.cloud ? 'upload for a shareable link' : 'local only'],
     ...(a.note ? [['Note card', `"${a.note}"`]] : []),
     ...(a.baseUrl ? [['Hosted at', a.baseUrl]] : []),
     ['Folder', pc.cyan(tidy(path.resolve(a.out)))],
@@ -162,31 +191,28 @@ function summary(a, cli, env) {
 
 // ---------------------------------------------------------------- results
 function result(r, a) {
-  const files = r.files.map(f => ({ f, size: fs.statSync(f).size }));
-  const extra = ['share.html', 'snippet.html', 'pack.html', 'cardset.json', ...(r.reel ? ['reel.mp4'] : [])].filter(n => fs.existsSync(path.join(r.outDir, n)));
-  const lines = [
-    ...files.map(({ f, size }) => `${pc.green('+')} ${path.basename(f).padEnd(26)} ${dim(kb(size))}`),
-    ...extra.map(n => `${pc.green('+')} ${n.padEnd(26)} ${dim(kb(fs.statSync(path.join(r.outDir, n)).size))}`),
-  ];
-  p.note(lines.join('\n'), `${files.length} images in ${tidy(path.resolve(r.outDir))}`);
-  const warn = [...r.issues.map(i => `Layout: ${i}`), ...r.notes];
-  for (const w of warn) p.log.warn(w.startsWith('No --base-url') ? 'No base URL: link previews need an absolute og:image. Re-run with --base-url once you know where it will live.' : w);
-  const next = [`Open   ${pc.cyan(tidy(path.resolve(r.outDir, 'pack.html')))}  ${dim('(all cards at a glance)')}`];
-  if (a.share) next.push(`Host   ${dim('upload the folder' + (a.baseUrl ? ' to ' + a.baseUrl : '') + ', then post the share.html link, not the image')}`);
-  next.push(`Post   ${dim('the cards are yours to publish, cardset never posts for you')}`);
-  p.note(next.join('\n'), 'Next steps');
+  const lines = r.outputs.map(o => `${pc.green('+')} ${o.name.padEnd(28)} ${dim(kb(o.bytes))}`);
+  p.note(lines.join('\n'), `${r.outputs.length} files in ${tidy(path.resolve(r.outDir))}`);
+  for (const w of [...r.issues.map(i => `Layout: ${i}`), ...r.notes]) p.log.warn(w.startsWith('No --base-url') ? 'No base URL: link previews need an absolute og:image. Turn on cloud sharing, or re-run with --base-url.' : w);
+}
+function links(r) {
+  const rows = [['Page', pathToFileURL(path.resolve(r.page)).href]];
+  if (r.cloud) rows.push(['Share', r.cloud.url], ['Image', r.cloud.ogImage]);
+  const w = Math.max(...rows.map(x => x[0].length));
+  return rows.map(([k, v]) => `${pc.bold(k.padEnd(w))}  ${pc.cyan(v)}`).join('\n');
 }
 
 // ---------------------------------------------------------------- plain / json output (no TTY, agents, CI)
 function printJson(r) {
-  console.log(JSON.stringify({ ok: true, outDir: path.resolve(r.outDir), files: r.files.map(f => path.resolve(f)), og: r.files.some(f => f.endsWith('og.png')) ? path.resolve(r.outDir, 'og.png') : null, link: r.link, brand: { accent: r.brand.accent, bg: r.brand.bg, mode: r.brand.mode, font: r.font.family }, issues: r.issues, notes: r.notes }, null, 2));
+  console.log(JSON.stringify({ ok: true, outDir: path.resolve(r.outDir), files: r.files.map(f => path.resolve(f)), og: r.files.some(f => f.endsWith('og.png')) ? path.resolve(r.outDir, 'og.png') : null, link: r.link, brand: { accent: r.brand.accent, bg: r.brand.bg, mode: r.brand.mode, font: r.font.family }, issues: r.issues, notes: r.notes, page: path.resolve(r.page), videos: r.videos.map(v => path.resolve(v)), cloud: r.cloud ? { url: r.cloud.url, ogImage: r.cloud.ogImage } : null }, null, 2));
 }
 function printPlain(r) {
   console.log(`✔ ${r.cards.length} images → ${path.resolve(r.outDir)}`);
   console.log(`  brand: accent ${r.brand.accent} (${r.brand.provenance.accent}), ${r.brand.mode}, font ${r.font.family} [${r.font.source}]`);
   if (r.issues.length) console.log(`  ⚠ layout issues: ${r.issues.join('; ')}`);
   for (const n of r.notes) console.log(`  note: ${n}`);
-  if (fs.existsSync(path.join(r.outDir, 'share.html'))) console.log(`  share page: ${path.resolve(r.outDir, 'share.html')}`);
+  console.log(`  page: ${pathToFileURL(path.resolve(r.page)).href}`);
+  if (r.cloud) console.log(`  share: ${r.cloud.url}\n  image: ${r.cloud.ogImage}`);
 }
 
 async function installChromium(pretty) {
@@ -206,6 +232,11 @@ export async function main(argv) {
     const { startMcpServer } = await import('../mcp/server.mjs');
     await startMcpServer(); // resolves when the host closes stdin
     return 0;
+  }
+  if (argv[0] === 'delete') {
+    const target = argv[1] || '.';
+    try { const rec = await deleteCreation(target); console.log(`${pc.green('✔')} Deleted ${rec.url}`); return 0; }
+    catch (e) { console.error(`${pc.red('✖')} ${e.message}`); return 1; }
   }
   let cli;
   try { cli = parseCli(argv); }
@@ -227,15 +258,19 @@ export async function main(argv) {
   try {
     const a = interactive ? await ask(cli, env) : {
       input: cli.input, mode: cli.given.mode || 'pack', out: cli.given.out, note: cli.given.note, baseUrl: cli.given.baseUrl,
-      reel: !!cli.given.reel, share: cli.given.share !== false,
+      reel: !!cli.given.reel, carousel: !!cli.given.carousel, share: cli.given.share !== false,
+      // A human at a terminal (--yes) gets the shareable link by default; scripts, agents and --json must opt in with --cloud.
+      cloud: cli.given.cloud === undefined ? pretty : cli.given.cloud,
     };
-    a.out ||= defaultOut(a.input);
-    if (a.reel && !env.ffmpeg) { if (pretty) p.log.warn('ffmpeg not found, skipping the reel.'); a.reel = false; }
+    a.out ||= await defaultOutFor(a.input);
+    if ((a.reel || a.carousel) && !env.ffmpeg) { if (pretty) p.log.warn('ffmpeg not found, skipping the video outputs.'); a.reel = false; a.carousel = false; }
+    if (cli.given.cloud === true) a.cloud = 'force'; // said explicitly: also for private repos
+    if (process.env.CARDSET_NO_CLOUD) a.cloud = false;
     const brandOverride = cli.brandFile ? JSON.parse(await fs.promises.readFile(cli.brandFile, 'utf8')) : {};
 
     if (interactive) { summary(a, cli, env); if (!bail(await p.confirm({ message: 'Proceed?', initialValue: true }))) { p.cancel('Nothing was written.'); return 0; } }
 
-    const opts = { out: a.out, note: a.note, brandOverride, allowLocal: cli.allowLocal, attribution: cli.attribution, baseUrl: a.baseUrl, mode: a.mode, reel: a.reel, seed: cli.seed, share: a.share, ...(cli.year ? { year: cli.year } : {}) };
+    const opts = { out: a.out, note: a.note, brandOverride, allowLocal: cli.allowLocal, attribution: cli.attribution, baseUrl: a.baseUrl, mode: a.mode, reel: a.reel, carousel: a.carousel, cloud: a.cloud, seed: cli.seed, share: a.share, ...(cli.year ? { year: cli.year } : {}) };
     const t0 = Date.now();
     let r;
     try { r = pretty ? await runPretty(a.input, opts) : await generate(a.input, opts); }
@@ -248,7 +283,13 @@ export async function main(argv) {
     }
 
     if (cli.json) printJson(r);
-    else if (pretty) { result(r, a); p.outro(`${pc.green('Done')} in ${secs(Date.now() - t0)}  ${dim('·')}  ${dim('star it? github.com/thekusaldarshana/cardset')}`); }
+    else if (pretty) {
+      result(r, a);
+      const opened = !cli.noOpen && openInBrowser(pathToFileURL(path.resolve(r.page)).href);
+      p.log.success(`${opened ? 'Opened in your browser.' : 'Your page is ready.'}\n${links(r)}`);
+      if (r.cloud) p.log.info(dim(`Delete the online copy any time: cardset delete ${tidy(path.resolve(r.outDir))}`));
+      p.outro(`${pc.green('Done')} in ${secs(Date.now() - t0)}  ${dim('·')}  ${dim('star it? github.com/thekusaldarshana/cardset')}`);
+    }
     else printPlain(r);
     return 0;
   } catch (e) {

@@ -2,6 +2,20 @@
 
 All notable changes are listed here. Format: [Keep a Changelog](https://keepachangelog.com/), versioning: [SemVer](https://semver.org/).
 
+## [0.0.4] - 2026-12-12
+
+### Added
+- `index.html`: one page replaces `pack.html` and `share.html`. It has the signature 3D coverflow carousel, the link-preview image, the videos, the file list, an Open folder button, and the share links. It opens in your default browser when a terminal run finishes (`--no-open` to skip), and the link is printed.
+- **Everything** option in the guided flow, and `--all`: launch cards, year in review, reel and carousel video together.
+- `--carousel`: `carousel.mp4`, one full turn of the coverflow as a deterministic 16:9 video.
+- **Cloud links**: the media is uploaded to OpenDX for a shareable page, an `og.png` URL and per-file URLs. On by default when a human is at a terminal; off with `--no-cloud`; private repos are never uploaded unless you say `--cloud`; scripts and the MCP server must opt in. `cardset delete <folder>` removes it.
+- The repo step shows whether GitHub calls use your login and how many requests are left.
+
+### Changed
+- Output goes to `./cardset/out/<owner>/<repo>/` (websites: `./cardset/out/sites/<host>/`).
+- Year-in-review cards are named `year-<n>-<id>.png`.
+- The MCP `cardset_generate` tool gains `mode: "all"`, `carousel`, `cloud`, and returns the page path and links.
+
 ## [0.0.3] - 2026-12-12
 
 ### Added

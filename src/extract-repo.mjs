@@ -23,11 +23,15 @@ export function parseRepoRef(input) {
 }
 
 const API = 'https://api.github.com';
+let lastRate = null;
+// What GitHub last told us about our request budget: 60/h anonymous, 5,000/h with a token.
+export const rateLimitInfo = () => lastRate;
 export async function gh(path, { allow404 = false } = {}) {
   const headers = { accept: 'application/vnd.github+json', 'user-agent': 'cardset/0.1', 'x-github-api-version': '2022-11-28' };
   const token = githubToken(); if (token) headers.authorization = `Bearer ${token}`;
   // A stalled connection must never freeze a run: every call gets a hard 12s limit.
   const res = await fetch(API + path, { headers, signal: AbortSignal.timeout(12_000) });
+  const lim = res.headers.get('x-ratelimit-limit'); if (lim) lastRate = { limit: +lim, remaining: +res.headers.get('x-ratelimit-remaining'), authed: !!token };
   if (res.status === 404 && allow404) return { res, data: null };
   if (res.status === 403 || res.status === 429) {
     if (res.headers.get('x-ratelimit-remaining') === '0') {
@@ -109,7 +113,7 @@ export async function extractRepo(browser, input) {
     kind: 'repo', owner: ref.owner, name: ref.name, fullName: repo.full_name, url: repo.html_url,
     description: repo.description || '', homepage: repo.homepage || '', topics: repo.topics || [],
     stars: repo.stargazers_count, forks: repo.forks_count, watchers: repo.subscribers_count, issues: repo.open_issues_count,
-    createdAt: repo.created_at, pushedAt: repo.pushed_at, license: repo.license?.spdx_id || null, archived: repo.archived,
+    private: !!repo.private, createdAt: repo.created_at, pushedAt: repo.pushed_at, license: repo.license?.spdx_id || null, archived: repo.archived,
     primaryLanguage: repo.language, languages, contributors: contributorCount, commits: commitCount,
     weekly, weeklyStarts, weeklySource, releases: (Array.isArray(relList) ? relList : []).filter(r => !r.draft && r.published_at).map(r => ({ tag: r.tag_name, at: r.published_at, pre: r.prerelease })), avatar, avatarColor, avatarError,
     release: release ? { tag: release.tag_name, name: release.name, body: release.body || '', at: release.published_at } : null,

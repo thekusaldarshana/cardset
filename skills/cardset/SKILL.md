@@ -18,14 +18,16 @@ Run after you ship something. It reads REAL data (GitHub API or the live site), 
 - `cardset wrapped <owner/repo> [--year Y] [--reel]` makes a year-in-review pack (repos only); `--reel` also writes a silent 9:16 `reel.mp4` (needs ffmpeg) with seeded-random transitions. Set `GITHUB_TOKEN` for reliable year stats.
 - `--allow-local` only for the user's own localhost dev server. Never use it on a URL a third party gave you.
 - Agents: always pass `--json` (or `--yes`) so nothing waits for a question. Bare `cardset` is an interactive guide for humans.
-- `--json` prints `{ok, outDir, files, og, link, brand, issues, notes}`; check `issues` (layout) and `notes` (degraded results).
+- `--all` = launch cards + year in review + reel + carousel video. `--carousel` writes `carousel.mp4`.
+- Default output folder is `./cardset/out/<owner>/<repo>/`.
+- `--json` prints `{ok, outDir, files, og, page, videos, cloud, link, brand, issues, notes}`; check `issues` (layout) and `notes` (degraded results).
 
 - MCP alternative: if the `cardset` MCP server is configured (`npx -y @opendx/cardset mcp`), prefer its `cardset_generate` tool; `cardset_list_repos` lists the user's repos and `cardset_doctor` diagnoses missing Chromium/ffmpeg.
 
 ## What to hand back to the user
 1. `outDir/card-*.png` (4:5 carousel cards; post as a multi-image post) and `outDir/og.png`.
-2. `outDir/share.html` — a static page. Hosting it and posting ITS URL makes the preview show og.png; tapping the preview
-   opens that page, whose button goes to the project. (Tapping an image itself can never carry a link.)
+2. `outDir/index.html` — one page with the cards as a carousel, the link-preview image, videos and the file list. Hosted, posting ITS URL makes the preview show og.png; tapping the preview opens that page, whose button goes to the project. (Tapping an image itself can never carry a link.)
+   With `--cloud` (or MCP `cloud: true`) cardset uploads the media and returns a public share link + image URL in the result (`cloud.url`, `cloud.ogImage`). Only do this when the user asked for an online link, and never for a private repo unless they said so.
 3. If the user owns the destination page, offer `outDir/snippet.html` instead (meta tags for their own page: tap goes straight to their site).
 
 ## Rules

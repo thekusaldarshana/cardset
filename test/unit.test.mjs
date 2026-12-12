@@ -158,3 +158,56 @@ test('mcp server: exposes the three tools over stdio and refuses private URLs', 
     assert.match(blocked.content[0].text, /Blocked/);
   } finally { await client.close(); }
 });
+
+test('carousel poses: centre card is largest, symmetric, continuous, far cards are invisible', async () => {
+  const { poseFor, wrapDist } = await import('../src/carousel.mjs');
+  const c = poseFor(0), l = poseFor(-1), r = poseFor(1);
+  assert.equal(c.s > l.s, true); assert.equal(c.x, 0);
+  assert.equal(l.x, -r.x); assert.equal(l.r, -r.r);
+  assert.equal(poseFor(5).o, 0);
+  for (let d = -3; d < 3; d += 0.05) { const a = poseFor(d), b = poseFor(d + 0.05); assert.ok(Math.abs(a.x - b.x) < 0.1 && Math.abs(a.s - b.s) < 0.05, `jump at ${d}`); }
+  assert.equal(wrapDist(0, 5.5, 6), 0.5); assert.equal(wrapDist(5, 0, 6), -1);
+});
+
+test('carousel video timeline: one full turn, deterministic, ends back at card 0', async () => {
+  const { turnTimeline } = await import('../src/carousel-video.mjs');
+  const a = turnTimeline(6, { hold: 0.9, move: 0.7, fps: 30 }), b = turnTimeline(6, { hold: 0.9, move: 0.7, fps: 30 });
+  assert.deepEqual(a, b);
+  assert.equal(a.length, 6 * 48);
+  assert.equal(a[0], 0); assert.ok(a.at(-1) <= 6 && a.at(-1) > 5.9);
+  assert.ok(a.every((t, i) => i === 0 || t >= a[i - 1]), 'time never runs backwards');
+});
+
+test('page: hostile text is escaped and the CSP allows only inline script/style from us', async () => {
+  const { buildPage } = await import('../src/page.mjs');
+  const evil = '"><script>alert(1)</script>';
+  const meta = { brand: { mode: 'dark', bg: '#000', fg: '#fff', muted: '#999', line: '#222', accent: '#08f', onAccent: '#000' }, font: { family: 'Inter' }, generatedAt: '2026-12-12T00:00:00Z' };
+  const html = buildPage({ meta, name: evil, title: evil, desc: evil, cards: [{ file: 'card-1.png', id: evil, label: evil }], og: 'og.png', videos: [{ file: 'reel.mp4', label: evil }], files: [{ name: 'card-1.png', bytes: 5 }], dest: 'https://example.com', ogUrl: 'og.png', cloud: { url: evil, ogImage: evil } });
+  assert.ok(!html.includes(evil), 'raw hostile string must not appear');
+  assert.ok(!/<script>alert/.test(html));
+  assert.match(html, /default-src 'none'/);
+  assert.match(html, /<video/);
+});
+
+test('cloud manifest: media only, hashes match, kinds are right; a failed upload is a CloudError', async () => {
+  const fs = await import('node:fs/promises'), os = await import('node:os'), path = await import('node:path');
+  const { buildManifest, uploadCreation, CloudError } = await import('../src/cloud.mjs');
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'cs-'));
+  await fs.writeFile(path.join(dir, 'card-1-cover.png'), 'png'); await fs.writeFile(path.join(dir, 'og.png'), 'og'); await fs.writeFile(path.join(dir, 'reel.mp4'), 'mp4'); await fs.writeFile(path.join(dir, 'carousel.mp4'), 'mp4');
+  const meta = { link: 'https://github.com/o/r', source: { repo: 'o/r' }, brand: { accent: '#1', bg: '#2', mode: 'dark' }, font: { family: 'Inter' } };
+  const { manifest } = await buildManifest({ outDir: dir, names: ['card-1-cover.png', 'og.png', 'reel.mp4', 'carousel.mp4'], meta, title: 'o/r' });
+  assert.deepEqual(manifest.files.map(f => f.kind), ['card', 'og', 'reel', 'carousel']);
+  assert.equal(manifest.files[0].sha256, (await import('node:crypto')).createHash('sha256').update('png').digest('hex'));
+  assert.ok(!JSON.stringify(manifest).includes('index.html'));
+  const restore = (() => { const real = globalThis.fetch; globalThis.fetch = async () => json({ error: { code: 'too_big', message: 'File too large' } }, 413); return () => { globalThis.fetch = real; }; })();
+  try { await assert.rejects(() => uploadCreation({ outDir: dir, names: ['og.png'], meta, title: 'o/r' }), e => e instanceof CloudError && /too large/.test(e.message)); }
+  finally { restore(); await fs.rm(dir, { recursive: true, force: true }); }
+});
+
+test('cli args: --all expands to everything; cloud flags are tri-state', () => {
+  const a = parseCli(['a/b', '--all']);
+  assert.equal(a.given.mode, 'all'); assert.equal(a.given.reel, true); assert.equal(a.given.carousel, true); assert.equal(a.given.cloud, undefined);
+  assert.equal(parseCli(['a/b', '--no-cloud']).given.cloud, false);
+  assert.equal(parseCli(['a/b', '--cloud']).given.cloud, true);
+  assert.equal(parseCli(['a/b', '--no-open']).noOpen, true);
+});

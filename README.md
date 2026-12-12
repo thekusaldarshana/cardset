@@ -30,10 +30,12 @@ static share page. It runs on your machine: no account, no server, no image mode
 **What you get from one command**
 
 - 5–7 portrait cards: cover, numbers, momentum, stack, what's new, live preview, call to action
+- `index.html`: one page with everything: the cards in a 3D coverflow carousel, the link-preview image, the videos, the file list, and an Open folder button. It opens in your browser when the run finishes
 - `og.png`: the 1200×630 image a link preview shows
-- `share.html`: a static, script-free page with a button to your project and the right Open Graph tags
-- `wrapped` mode: a year-in-review pack
+- `wrapped` mode: a year-in-review pack (or `--all` for launch cards and year in review together)
 - `--reel`: a silent 9:16 `reel.mp4` with transitions chosen by a seeded random generator
+- `--carousel`: `carousel.mp4`, one full turn of the coverflow as a 16:9 video
+- A shareable link and an image URL you can use anywhere (on by default at a terminal, off with `--no-cloud`)
 
 </td>
 <td width="38%" align="center">
@@ -95,14 +97,18 @@ Flags answer questions ahead of time: the guided flow only asks about what you d
 
 | Option | What it does |
 |---|---|
-| `-o, --out <dir>` | Output folder (default `./cardset-out/<name>`) |
+| `-o, --out <dir>` | Output folder (default `./cardset/out/<owner>/<repo>`, or `./cardset/out/sites/<host>`) |
 | `-n, --note "<text>"` | Adds a "What's new" card with your own words |
 | `--brand <file>` | Override detection: `{ "accent":"#hex","bg":"#hex","fg":"#hex","font":"Family","mode":"dark\|light" }` |
 | `--base-url <url>` | Where you will host the folder. Needed so link previews get an absolute `og:image` |
 | `--reel` | Also write `reel.mp4` (1080×1920, silent, needs FFmpeg) |
 | `--seed <text>` | Change the reel's transition choices |
 | `--year <YYYY>` | (`wrapped`) year to review, default current |
-| `--no-share` | Skip `og.png`, `share.html` and `snippet.html` |
+| `--all` | Everything: launch cards, year in review, reel and carousel video |
+| `--carousel` | Also write `carousel.mp4` (1280×720): one full turn of the coverflow. Needs FFmpeg |
+| `--no-cloud` / `--cloud` | Skip the upload / upload even without a terminal or for a private repo |
+| `--no-open` | Do not open the page in your browser when done |
+| `--no-share` | Skip `og.png` and `snippet.html` |
 | `-y, --yes` | No questions, use flags and defaults |
 | `--allow-local` | Allow `localhost` / private URLs, for your own dev server only |
 | `--no-attribution` | Hide the small "made with cardset" footer |
@@ -113,19 +119,25 @@ Flags answer questions ahead of time: the guided flow only asks about what you d
 
 `GITHUB_TOKEN` or `GH_TOKEN` (or a logged-in `gh` CLI, which cardset picks up on its own) raises GitHub's anonymous limit from 60 to 5,000 requests an hour. Without one, `wrapped` falls back to counting commits itself; if GitHub's limit is hit, you get an error that says so and how to fix it.
 
-### Getting a link preview that works
+### Share it: cloud links
 
-A tap on a link preview opens the URL that was *posted*, and the image only decorates it. So:
+At a terminal, cardset uploads the media to OpenDX and gives you three things you can use anywhere: a page (`https://opendx.kusaldarshana.com/cardset/creations/<id>`), an image URL (`…/og.png`) for link previews, and a URL per file. Pasting the page link into a chat or a post shows the preview image.
 
-1. Run with `--base-url https://you.example/cards/`.
-2. Upload the output folder there.
-3. Post the URL of `share.html`. Its preview shows `og.png`, and its button goes to your project.
+- **What is uploaded:** only the PNGs and MP4s cardset made, plus a small manifest (title, brand colours, file hashes). Never HTML, never your source code, no account, no tracking. The server builds the page itself.
+- **Who can see it:** anyone with the link. Links are unguessable and unlisted, but not private.
+- **Private repos are never uploaded** unless you say `--cloud` or answer yes to the prompt.
+- **Scripts and agents** (no terminal, `--json`, the MCP server) do not upload unless you pass `--cloud`.
+- **Delete it:** `cardset delete ./cardset/out/<owner>/<repo>`. The token lives in `.cardset-cloud.json` next to the files (owner-only permissions).
+- **Turn it off for good:** `--no-cloud`, or `CARDSET_NO_CLOUD=1`.
+
+Prefer your own hosting? Run with `--base-url https://you.example/cards/`, upload the folder there, and post the URL of `index.html`: its preview shows `og.png`.
 
 ## How it works
 
 ```
- repo or URL ──► extract ──► brand ──► templates ──► Chromium ──► PNGs + share.html ──► (ffmpeg) reel.mp4
-  GitHub API     stats,      accent,    HTML cards    screenshot     og.png, pack.html
+ repo or URL ──► extract ──► brand ──► templates ──► Chromium ──► PNGs + index.html ──► (ffmpeg) reel, carousel video
+  GitHub API     stats,      accent,    HTML cards    screenshot     og.png, snippet       (optional) cloud link
+
   or live page   screenshot  bg, font   per pack      at 1080×1350   cardset.json
 ```
 
@@ -165,7 +177,7 @@ Claude Code: `claude mcp add cardset -- npx -y @opendx/cardset mcp`
 
 | Tool | What it does |
 |---|---|
-| `cardset_generate` | Make a card pack, link preview, share page, wrapped pack or reel. Returns file paths, brand, layout issues and notes; `preview: true` also returns the cover card as an image |
+| `cardset_generate` | Make a card pack, link preview, page, wrapped pack, reel, carousel video, and (with `cloud: true`) a share link. Returns file paths, brand, layout issues and notes; `preview: true` also returns the cover card as an image |
 | `cardset_list_repos` | List the signed-in user's GitHub repositories (own, collaborator, organisation, private included) |
 | `cardset_doctor` | Check Chromium, ffmpeg and GitHub sign-in |
 

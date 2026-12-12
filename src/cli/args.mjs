@@ -8,6 +8,11 @@ export const OPTIONS = {
   year: { type: 'string' },
   seed: { type: 'string' },
   reel: { type: 'boolean' },
+  carousel: { type: 'boolean' },
+  all: { type: 'boolean' },
+  cloud: { type: 'boolean' },
+  'no-cloud': { type: 'boolean' },
+  'no-open': { type: 'boolean' },
   'no-share': { type: 'boolean' },
   'no-attribution': { type: 'boolean' },
   'allow-local': { type: 'boolean' },
@@ -38,11 +43,11 @@ export function parseCli(argv) {
   return {
     input: pos[0] ?? null,
     given: {
-      mode: command === 'wrapped' ? 'wrapped' : null,
-      out: v.out, note: v.note, baseUrl: v['base-url'], reel: v.reel, share: v['no-share'] ? false : undefined,
+      mode: v.all ? 'all' : command === 'wrapped' ? 'wrapped' : null,
+      out: v.out, note: v.note, baseUrl: v['base-url'], reel: v.all ? true : v.reel, carousel: v.all ? true : v.carousel, cloud: v['no-cloud'] ? false : v.cloud, share: v['no-share'] ? false : undefined,
     },
     brandFile: v.brand, year, seed: v.seed,
     attribution: !v['no-attribution'], allowLocal: !!v['allow-local'],
-    yes: !!v.yes, json: !!v.json, help: !!v.help, version: !!v.version,
+    noOpen: !!v['no-open'], yes: !!v.yes, json: !!v.json, help: !!v.help, version: !!v.version,
   };
 }

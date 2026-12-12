@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
-import { generate } from '../index.mjs';
+import { generate, classify } from '../index.mjs';
 import { githubToken, viewer, listMyRepos } from '../extract-repo.mjs';
 import { browserAvailable } from '../browser.mjs';
 import { explain } from '../cli/errors.mjs';
@@ -13,7 +13,13 @@ import { VERSION } from '../cli/help.mjs';
 const text = obj => ({ content: [{ type: 'text', text: typeof obj === 'string' ? obj : JSON.stringify(obj, null, 2) }] });
 const fail = (e) => { const { msg, hint } = explain(e, { surface: 'mcp' }); return { isError: true, content: [{ type: 'text', text: hint ? `${msg}\n${hint}` : msg }] }; };
 const ffmpegOk = () => { try { return spawnSync('ffmpeg', ['-version'], { stdio: 'ignore' }).status === 0; } catch { return false; } };
-const slug = s => String(s).replace(/^https?:\/\//, '').replace(/[^A-Za-z0-9._-]+/g, '_').slice(0, 60);
+const safe = x => String(x).replace(/[^A-Za-z0-9._-]+/g, '_').slice(0, 80) || 'out';
+async function defaultOutFor(input) {
+  const k = await classify(input).catch(() => null);
+  if (k?.type === 'repo') { const [o, n] = k.value.split('/'); return path.join('cardset', 'out', safe(o), safe(n)); }
+  if (k?.type === 'site') { let h = k.value; try { h = new URL(k.value).host; } catch { /* keep */ } return path.join('cardset', 'out', 'sites', safe(h)); }
+  return path.join('cardset', 'out', safe(input));
+}
 
 export function createServer({ cwd = process.cwd() } = {}) {
   const server = new McpServer({ name: 'cardset', version: VERSION }, {
@@ -26,12 +32,14 @@ export function createServer({ cwd = process.cwd() } = {}) {
     description: 'Generate a card pack for a GitHub repo (owner/repo or URL), a local git clone ("."), or a public website URL. Writes PNG cards, og.png, share.html and cardset.json into outDir and returns their paths. Takes 10-40 seconds. All numbers come from real GitHub/site data.',
     inputSchema: {
       input: z.string().min(1).describe('owner/repo, a github.com URL, "." for the git repo in the server\'s working directory, or an https:// website'),
-      mode: z.enum(['pack', 'wrapped']).default('pack').describe('"pack" = launch cards; "wrapped" = year-in-review (GitHub repos only)'),
+      mode: z.enum(['pack', 'wrapped', 'all']).default('pack').describe('"pack" = launch cards; "wrapped" = year-in-review (GitHub repos only); "all" = both'),
       note: z.string().max(200).optional().describe('A short "what\'s new" message shown on its own card (pack mode)'),
-      outDir: z.string().optional().describe('Output folder; default ./cardset-out/<name> under the working directory'),
+      outDir: z.string().optional().describe('Output folder; default ./cardset/out/<owner>/<repo> under the working directory'),
       baseUrl: z.string().url().optional().describe('Where the output folder will be hosted; makes og:image absolute so link previews work'),
       year: z.number().int().min(2008).optional().describe('wrapped: year to review (default current)'),
       reel: z.boolean().default(false).describe('Also write reel.mp4 (needs ffmpeg; check cardset_doctor)'),
+      carousel: z.boolean().default(false).describe('Also write carousel.mp4, one full turn of the coverflow (needs ffmpeg)'),
+      cloud: z.boolean().default(false).describe('Upload to OpenDX and return a public share link + image URL. Off by default: only set this when the user asked for an online link, never for a private repo unless they said so'),
       share: z.boolean().default(true).describe('Write og.png, share.html and snippet.html'),
       brand: z.object({ accent: z.string().optional(), bg: z.string().optional(), fg: z.string().optional(), font: z.string().optional(), mode: z.enum(['dark', 'light']).optional() }).optional().describe('Override detected brand colours/font'),
       attribution: z.boolean().default(true).describe('Show the small "made with cardset" footer'),
@@ -41,12 +49,12 @@ export function createServer({ cwd = process.cwd() } = {}) {
   }, async (a) => {
     try {
       // Note: allowLocal is deliberately not exposed. An agent reading a hostile page must not be able to point this at localhost.
-      const out = path.resolve(cwd, a.outDir || path.join('cardset-out', slug(a.input)));
-      const r = await generate(a.input, { out, note: a.note, baseUrl: a.baseUrl, mode: a.mode, reel: a.reel, share: a.share, brandOverride: a.brand || {}, attribution: a.attribution, ...(a.year ? { year: a.year } : {}) });
+      const out = path.resolve(cwd, a.outDir || await defaultOutFor(a.input));
+      const r = await generate(a.input, { out, note: a.note, baseUrl: a.baseUrl, mode: a.mode, reel: a.reel, carousel: a.carousel, cloud: a.cloud ? 'force' : false, share: a.share, brandOverride: a.brand || {}, attribution: a.attribution, ...(a.year ? { year: a.year } : {}) });
       const files = r.files.map(f => path.resolve(f));
-      const extra = ['share.html', 'snippet.html', 'pack.html', 'cardset.json', 'reel.mp4'].map(n => path.join(out, n)).filter(f => fs.existsSync(f));
+      const extra = r.outputs.map(o => path.join(out, o.name)).filter(f => !files.includes(f));
       const result = {
-        ok: true, outDir: out, cards: files.filter(f => /card-/.test(path.basename(f))), og: files.find(f => f.endsWith('og.png')) || null, otherFiles: extra,
+        ok: true, outDir: out, page: path.resolve(r.page), cloud: r.cloud ? { url: r.cloud.url, ogImage: r.cloud.ogImage } : null, cards: files.filter(f => /^(card|year)-/.test(path.basename(f))), og: files.find(f => f.endsWith('og.png')) || null, otherFiles: extra,
         link: r.link, brand: { accent: r.brand.accent, bg: r.brand.bg, mode: r.brand.mode, font: r.font.family }, layoutIssues: r.issues, notes: r.notes,
       };
       const res = text(result);
