@@ -140,3 +140,21 @@ test('rate limits surface as RateLimitError with an actionable message instead o
   try { await assert.rejects(() => weeklyFromCommits('/repos/o/n'), e => e instanceof RateLimitError && /GITHUB_TOKEN/.test(e.message)); }
   finally { restore(); }
 });
+
+test('mcp server: exposes the three tools over stdio and refuses private URLs', async () => {
+  const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
+  const { StdioClientTransport } = await import('@modelcontextprotocol/sdk/client/stdio.js');
+  const client = new Client({ name: 'test', version: '0' });
+  const transport = new StdioClientTransport({ command: process.execPath, args: ['bin/cardset.mjs', 'mcp'], env: { ...process.env, GITHUB_TOKEN: '', GH_TOKEN: '', PATH: '' } });
+  await client.connect(transport);
+  try {
+    const { tools } = await client.listTools();
+    assert.deepEqual(tools.map(t => t.name).sort(), ['cardset_doctor', 'cardset_generate', 'cardset_list_repos']);
+    const gen = tools.find(t => t.name === 'cardset_generate');
+    assert.ok(!('allowLocal' in gen.inputSchema.properties), 'allowLocal must not be reachable by an agent');
+    assert.equal(tools.find(t => t.name === 'cardset_doctor').annotations.readOnlyHint, true);
+    const blocked = await client.callTool({ name: 'cardset_generate', arguments: { input: 'http://127.0.0.1:9/', share: false } });
+    assert.equal(blocked.isError, true);
+    assert.match(blocked.content[0].text, /Blocked/);
+  } finally { await client.close(); }
+});

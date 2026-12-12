@@ -15,6 +15,7 @@ export function HELP(tty) {
     `  cardset                         ${d('interactive: it asks, you pick')}`,
     `  cardset ${c('<repo | url | .>')} [options]`,
     `  cardset wrapped ${c('<owner/repo>')} [options]   ${d('year in review')}`,
+    `  cardset mcp                     ${d('MCP server for AI agents (stdio)')}`,
     '',
     h('Source'),
     row('owner/repo', 'a GitHub repository'),
@@ -49,3 +50,22 @@ export function HELP(tty) {
     d('Docs: https://github.com/thekusaldarshana/cardset'),
   ].filter(l => l !== undefined).join('\n');
 }
+
+export const MCP_HELP = `cardset mcp: run cardset as an MCP server on stdio, for AI coding agents.
+
+Add it to your agent's MCP config:
+
+  {
+    "mcpServers": {
+      "cardset": { "command": "npx", "args": ["-y", "@opendx/cardset", "mcp"] }
+    }
+  }
+
+Claude Code: claude mcp add cardset -- npx -y @opendx/cardset mcp
+
+Tools
+  cardset_generate     make a card pack, link preview, share page or reel
+  cardset_list_repos   list the signed-in user's GitHub repositories
+  cardset_doctor       check Chromium, ffmpeg and GitHub sign-in
+
+Sign in once with \`gh auth login\` (or set GITHUB_TOKEN) to unlock private repos and higher rate limits.`;

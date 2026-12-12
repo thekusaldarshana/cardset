@@ -30,3 +30,9 @@ export async function launch() {
     return chromium.launch({ executablePath: exe });
   }
 }
+
+// Cheap check, no launch: is there a Chromium we could start?
+export function browserAvailable() {
+  try { if (fs.existsSync(chromium.executablePath())) return true; } catch { /* not installed */ }
+  return !!findChrome();
+}

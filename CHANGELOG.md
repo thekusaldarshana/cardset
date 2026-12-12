@@ -2,6 +2,16 @@
 
 All notable changes are listed here. Format: [Keep a Changelog](https://keepachangelog.com/), versioning: [SemVer](https://semver.org/).
 
+## [0.0.3] - 2026-12-12
+
+### Added
+- `cardset mcp`: an MCP server over stdio with `cardset_generate`, `cardset_list_repos` and `cardset_doctor`. `--allow-local` is intentionally not reachable through it.
+- When signed in to GitHub (token or `gh`), the guided flow lists your repositories, private and organisation ones included, with search as you type.
+- A private-repo warning in the summary.
+
+### Fixed
+- Stray "unsettled top-level await" warning when an MCP host closes the pipe.
+
 ## [0.0.2] - 2026-12-12
 
 ### Added

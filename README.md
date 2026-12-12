@@ -10,7 +10,7 @@ No AI-drawn images. Every number comes from GitHub or the page itself.
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue.svg)](LICENSE)
 [![CI](https://github.com/thekusaldarshana/cardset/actions/workflows/ci.yml/badge.svg)](https://github.com/thekusaldarshana/cardset/actions/workflows/ci.yml)
 
-[Quick start](#quick-start) · [Usage](#usage) · [How it works](#how-it-works) · [For agents](#for-ai-agents) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md)
+[Quick start](#quick-start) · [Usage](#usage) · [How it works](#how-it-works) · [For agents](#for-ai-agents) · [MCP](#mcp-server) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md)
 </div>
 
 ---
@@ -63,7 +63,7 @@ cardset                                   # guided: it asks, you pick
 cardset thekusaldarshana/rebadge          # or go straight there
 ```
 
-Run bare `cardset` in a terminal and it walks you through it: source, what to make, extras, a summary, then a confirm. Open `pack.html` in the output folder to see everything, or post the PNGs directly.
+Run bare `cardset` in a terminal and it walks you through it. If you are signed in to GitHub (a `GITHUB_TOKEN`, or the `gh` CLI), it lists your repositories, private and organisation ones included, with search as you type. Then: source, what to make, extras, a summary, then a confirm. Open `pack.html` in the output folder to see everything, or post the PNGs directly.
 
 <p align="center"><img src="docs/assets/cli-flow.png" alt="The guided cardset flow: logo, source, mode, extras, summary and confirmation" width="760"></p>
 <p align="center"><img src="docs/assets/cli-result.png" alt="Live progress with timings, the list of files written, and next steps" width="760"></p>
@@ -152,6 +152,24 @@ cardset . --note "v1.4: faster cold start" --out ./cards --base-url https://you.
 ```
 
 The output lists the files, detected brand, layout `issues` and degraded-result `notes`.
+
+### MCP server
+
+`cardset mcp` runs cardset as an [MCP](https://modelcontextprotocol.io) server over stdio, so any MCP-capable agent can make cards without shelling out.
+
+```jsonc
+{ "mcpServers": { "cardset": { "command": "npx", "args": ["-y", "@opendx/cardset", "mcp"] } } }
+```
+
+Claude Code: `claude mcp add cardset -- npx -y @opendx/cardset mcp`
+
+| Tool | What it does |
+|---|---|
+| `cardset_generate` | Make a card pack, link preview, share page, wrapped pack or reel. Returns file paths, brand, layout issues and notes; `preview: true` also returns the cover card as an image |
+| `cardset_list_repos` | List the signed-in user's GitHub repositories (own, collaborator, organisation, private included) |
+| `cardset_doctor` | Check Chromium, ffmpeg and GitHub sign-in |
+
+Deliberately not exposed to agents: `--allow-local`. A hostile web page cannot talk an agent into pointing cardset at your localhost or private network.
 
 ## Known limits
 

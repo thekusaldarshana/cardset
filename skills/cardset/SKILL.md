@@ -20,6 +20,8 @@ Run after you ship something. It reads REAL data (GitHub API or the live site), 
 - Agents: always pass `--json` (or `--yes`) so nothing waits for a question. Bare `cardset` is an interactive guide for humans.
 - `--json` prints `{ok, outDir, files, og, link, brand, issues, notes}`; check `issues` (layout) and `notes` (degraded results).
 
+- MCP alternative: if the `cardset` MCP server is configured (`npx -y @opendx/cardset mcp`), prefer its `cardset_generate` tool; `cardset_list_repos` lists the user's repos and `cardset_doctor` diagnoses missing Chromium/ffmpeg.
+
 ## What to hand back to the user
 1. `outDir/card-*.png` (4:5 carousel cards; post as a multi-image post) and `outDir/og.png`.
 2. `outDir/share.html` — a static page. Hosting it and posting ITS URL makes the preview show og.png; tapping the preview

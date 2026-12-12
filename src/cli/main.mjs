@@ -5,12 +5,12 @@ import { createRequire } from 'node:module';
 import pc from 'picocolors';
 import * as p from '@clack/prompts';
 import { generate } from '../index.mjs';
-import { parseRepoRef, RateLimitError } from '../extract-repo.mjs';
+import { parseRepoRef, viewer, listMyRepos, githubToken } from '../extract-repo.mjs';
 import { NoBrowserError } from '../browser.mjs';
-import { BlockedUrlError } from '../net.mjs';
 import { parseCli, UsageError } from './args.mjs';
 import { logo } from './logo.mjs';
-import { HELP, VERSION } from './help.mjs';
+import { HELP, VERSION, MCP_HELP } from './help.mjs';
+import { explain } from './errors.mjs';
 
 const tag = pc.bgCyan(pc.black(' cardset '));
 const dim = pc.dim;
@@ -75,7 +75,27 @@ async function ask(cli, env) {
 
   if (!a.input) {
     const here = localRepo();
-    if (here) {
+    // Signed in to GitHub (token or `gh`)? Offer their repositories, searchable, private ones included.
+    let mine = [], who = null;
+    const sp = p.spinner();
+    if (githubToken()) {
+      sp.start('Loading your GitHub repositories');
+      try { who = await viewer(); mine = who ? await listMyRepos() : []; sp.stop(who ? `Signed in as ${pc.bold(who.login)} ${dim('· ' + mine.length + ' repositories')}` : 'GitHub token found but not usable, skipping your repositories'); }
+      catch (e) { sp.stop(dim(`Could not load your repositories (${e.message.split('.')[0]})`)); }
+    }
+    if (mine.length) {
+      env.privateRepos = new Set(mine.filter(r => r.private).map(r => r.fullName));
+      const options = [
+        ...(here ? [{ value: here, label: here, hint: 'this folder' }] : []),
+        ...mine.filter(r => r.fullName !== here).map(r => ({ value: r.fullName, label: r.fullName, hint: [r.private ? 'private' : null, r.archived ? 'archived' : null, r.description].filter(Boolean).join(' · ').slice(0, 46) || undefined })),
+        { value: '__other', label: 'Another GitHub repo or website…', hint: 'type it' },
+      ];
+      const choice = bail(await p.autocomplete({
+        message: 'Which repository? (type to search)', options, maxItems: 8, placeholder: 'start typing a name',
+        filter: (search, o) => o.value === '__other' || `${o.label} ${o.hint || ''}`.toLowerCase().includes(search.toLowerCase()),
+      }));
+      a.input = choice === '__other' ? null : choice;
+    } else if (here) {
       const choice = bail(await p.select({
         message: 'What are you making cards for?',
         options: [
@@ -123,10 +143,10 @@ async function ask(cli, env) {
   return a;
 }
 
-function summary(a, cli) {
+function summary(a, cli, env) {
   const exists = fs.existsSync(a.out) && fs.readdirSync(a.out).length > 0;
   const rows = [
-    ['Source', a.input],
+    ['Source', a.input + (env.privateRepos?.has(a.input) ? pc.yellow('  private repo') : '')],
     ['Makes', a.mode === 'wrapped' ? `Year in review ${cli.year || new Date().getFullYear()}` : 'Card pack (PNG)'],
     ['Extras', [a.share && 'link preview + share page', a.reel && 'reel'].filter(Boolean).join(', ') || 'none'],
     ...(a.note ? [['Note card', `"${a.note}"`]] : []),
@@ -135,6 +155,7 @@ function summary(a, cli) {
   ];
   const w = Math.max(...rows.map(r => r[0].length));
   let body = rows.map(([k, v]) => `${dim(k.padEnd(w))}  ${v}`).join('\n');
+  if (env.privateRepos?.has(a.input)) body += `\n\n${pc.yellow('!')} ${dim('Private repo: the cards show its name and numbers. Share them only where you mean to.')}`;
   if (exists) body += `\n\n${pc.yellow('!')} ${dim('Folder is not empty. Files with the same names will be overwritten.')}`;
   p.note(body, 'Summary');
 }
@@ -168,14 +189,6 @@ function printPlain(r) {
   if (fs.existsSync(path.join(r.outDir, 'share.html'))) console.log(`  share page: ${path.resolve(r.outDir, 'share.html')}`);
 }
 
-function explain(e) {
-  if (e instanceof RateLimitError) return { msg: e.message, hint: 'Quick fix: `export GITHUB_TOKEN=$(gh auth token)` or create a token with no scopes at github.com/settings/tokens.' };
-  if (e instanceof BlockedUrlError || e.name === 'BlockedUrlError') return { msg: `Blocked: ${e.message}`, hint: 'Private and localhost addresses are refused by default. For your own dev server, add --allow-local.' };
-  if (/No \d{4} commit statistics/.test(e.message)) return { msg: e.message, hint: 'Try --year with the year the repo was active, or a repo with at least one commit this year.' };
-  if (/Repo not found/.test(e.message)) return { msg: e.message, hint: 'Check the spelling. Private repos need a GITHUB_TOKEN that can read them.' };
-  return { msg: e.message, hint: null };
-}
-
 async function installChromium(pretty) {
   const cli = createRequire(import.meta.url).resolve('playwright-core/cli.js');
   const s = pretty ? p.spinner() : null;
@@ -187,6 +200,13 @@ async function installChromium(pretty) {
 
 // ---------------------------------------------------------------- entry
 export async function main(argv) {
+  // `cardset mcp` runs the MCP server on stdio; nothing else may write to stdout in that mode.
+  if (argv[0] === 'mcp') {
+    if (argv.includes('--help') || argv.includes('-h')) { console.log(MCP_HELP); return 0; }
+    const { startMcpServer } = await import('../mcp/server.mjs');
+    await startMcpServer(); // resolves when the host closes stdin
+    return 0;
+  }
   let cli;
   try { cli = parseCli(argv); }
   catch (e) {
@@ -213,7 +233,7 @@ export async function main(argv) {
     if (a.reel && !env.ffmpeg) { if (pretty) p.log.warn('ffmpeg not found, skipping the reel.'); a.reel = false; }
     const brandOverride = cli.brandFile ? JSON.parse(await fs.promises.readFile(cli.brandFile, 'utf8')) : {};
 
-    if (interactive) { summary(a, cli); if (!bail(await p.confirm({ message: 'Proceed?', initialValue: true }))) { p.cancel('Nothing was written.'); return 0; } }
+    if (interactive) { summary(a, cli, env); if (!bail(await p.confirm({ message: 'Proceed?', initialValue: true }))) { p.cancel('Nothing was written.'); return 0; } }
 
     const opts = { out: a.out, note: a.note, brandOverride, allowLocal: cli.allowLocal, attribution: cli.attribution, baseUrl: a.baseUrl, mode: a.mode, reel: a.reel, seed: cli.seed, share: a.share, ...(cli.year ? { year: cli.year } : {}) };
     const t0 = Date.now();

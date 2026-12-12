@@ -1,6 +1,6 @@
 {
   "name": "@opendx/cardset",
-  "version": "0.0.2",
+  "version": "0.0.3",
   "description": "Brand-matched card packs, link previews and reels for builders and their agents. Local-first, deterministic, no AI image generation.",
   "type": "module",
   "bin": {
@@ -42,6 +42,7 @@
     "year-in-review",
     "cli",
     "ai-agents",
+    "mcp",
     "build-in-public"
   ],
   "publishConfig": {
@@ -50,8 +51,10 @@
   },
   "dependencies": {
     "@clack/prompts": "^1.9.0",
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "picocolors": "^1.1.1",
     "playwright-core": "^1.66.0",
-    "qrcode": "^1.5.4"
+    "qrcode": "^1.5.4",
+    "zod": "^4.6.7"
   }
 }

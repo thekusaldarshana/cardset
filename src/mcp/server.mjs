@@ -1,0 +1,96 @@
+import path from 'node:path';
+import fs from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+import { z } from 'zod';
+import { generate } from '../index.mjs';
+import { githubToken, viewer, listMyRepos } from '../extract-repo.mjs';
+import { browserAvailable } from '../browser.mjs';
+import { explain } from '../cli/errors.mjs';
+import { VERSION } from '../cli/help.mjs';
+
+const text = obj => ({ content: [{ type: 'text', text: typeof obj === 'string' ? obj : JSON.stringify(obj, null, 2) }] });
+const fail = (e) => { const { msg, hint } = explain(e, { surface: 'mcp' }); return { isError: true, content: [{ type: 'text', text: hint ? `${msg}\n${hint}` : msg }] }; };
+const ffmpegOk = () => { try { return spawnSync('ffmpeg', ['-version'], { stdio: 'ignore' }).status === 0; } catch { return false; } };
+const slug = s => String(s).replace(/^https?:\/\//, '').replace(/[^A-Za-z0-9._-]+/g, '_').slice(0, 60);
+
+export function createServer({ cwd = process.cwd() } = {}) {
+  const server = new McpServer({ name: 'cardset', version: VERSION }, {
+    instructions: 'cardset turns a GitHub repo or live website into brand-matched launch cards (PNGs), a link-preview image, a share page, and optionally a silent reel. ' +
+      'Call cardset_doctor if generation fails. Use cardset_list_repos to find the user\'s own repositories. Never post the results anywhere yourself: show them to the user.',
+  });
+
+  server.registerTool('cardset_generate', {
+    title: 'Generate launch cards',
+    description: 'Generate a card pack for a GitHub repo (owner/repo or URL), a local git clone ("."), or a public website URL. Writes PNG cards, og.png, share.html and cardset.json into outDir and returns their paths. Takes 10-40 seconds. All numbers come from real GitHub/site data.',
+    inputSchema: {
+      input: z.string().min(1).describe('owner/repo, a github.com URL, "." for the git repo in the server\'s working directory, or an https:// website'),
+      mode: z.enum(['pack', 'wrapped']).default('pack').describe('"pack" = launch cards; "wrapped" = year-in-review (GitHub repos only)'),
+      note: z.string().max(200).optional().describe('A short "what\'s new" message shown on its own card (pack mode)'),
+      outDir: z.string().optional().describe('Output folder; default ./cardset-out/<name> under the working directory'),
+      baseUrl: z.string().url().optional().describe('Where the output folder will be hosted; makes og:image absolute so link previews work'),
+      year: z.number().int().min(2008).optional().describe('wrapped: year to review (default current)'),
+      reel: z.boolean().default(false).describe('Also write reel.mp4 (needs ffmpeg; check cardset_doctor)'),
+      share: z.boolean().default(true).describe('Write og.png, share.html and snippet.html'),
+      brand: z.object({ accent: z.string().optional(), bg: z.string().optional(), fg: z.string().optional(), font: z.string().optional(), mode: z.enum(['dark', 'light']).optional() }).optional().describe('Override detected brand colours/font'),
+      attribution: z.boolean().default(true).describe('Show the small "made with cardset" footer'),
+      preview: z.boolean().default(false).describe('Also return the cover card as an image so you can look at it'),
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+  }, async (a) => {
+    try {
+      // Note: allowLocal is deliberately not exposed. An agent reading a hostile page must not be able to point this at localhost.
+      const out = path.resolve(cwd, a.outDir || path.join('cardset-out', slug(a.input)));
+      const r = await generate(a.input, { out, note: a.note, baseUrl: a.baseUrl, mode: a.mode, reel: a.reel, share: a.share, brandOverride: a.brand || {}, attribution: a.attribution, ...(a.year ? { year: a.year } : {}) });
+      const files = r.files.map(f => path.resolve(f));
+      const extra = ['share.html', 'snippet.html', 'pack.html', 'cardset.json', 'reel.mp4'].map(n => path.join(out, n)).filter(f => fs.existsSync(f));
+      const result = {
+        ok: true, outDir: out, cards: files.filter(f => /card-/.test(path.basename(f))), og: files.find(f => f.endsWith('og.png')) || null, otherFiles: extra,
+        link: r.link, brand: { accent: r.brand.accent, bg: r.brand.bg, mode: r.brand.mode, font: r.font.family }, layoutIssues: r.issues, notes: r.notes,
+      };
+      const res = text(result);
+      if (a.preview) { const cover = files.find(f => /card-1-/.test(path.basename(f))); if (cover) res.content.push({ type: 'image', data: fs.readFileSync(cover).toString('base64'), mimeType: 'image/png' }); }
+      return res;
+    } catch (e) { return fail(e); }
+  });
+
+  server.registerTool('cardset_list_repos', {
+    title: 'List the signed-in user\'s GitHub repositories',
+    description: 'List repositories the user can read (own, collaborator, organisation; private included), most recently pushed first. Needs GITHUB_TOKEN/GH_TOKEN or a logged-in `gh` CLI. Use this to let the user pick which repo to make cards for.',
+    inputSchema: { query: z.string().optional().describe('Case-insensitive filter on name or description'), limit: z.number().int().min(1).max(200).default(30) },
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+  }, async ({ query, limit }) => {
+    try {
+      const me = await viewer();
+      if (!me) return fail(new Error('Not signed in to GitHub. Set GITHUB_TOKEN or run `gh auth login`, then retry. Public repos can still be used by name.'));
+      const repos = await listMyRepos({ query: query || '', limit });
+      return text({ signedInAs: me.login, count: repos.length, repos });
+    } catch (e) { return fail(e); }
+  });
+
+  server.registerTool('cardset_doctor', {
+    title: 'Check cardset prerequisites',
+    description: 'Report whether Chromium (required), ffmpeg (optional, for reels) and a GitHub login (optional, raises rate limits and unlocks private repos) are available.',
+    inputSchema: {},
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  }, async () => {
+    let signedInAs = null; try { signedInAs = (await viewer())?.login || null; } catch { /* rate limited */ }
+    const chromium = browserAvailable();
+    return text({
+      version: VERSION, node: process.version, chromium,
+      chromiumFix: chromium ? null : 'Run `npx playwright-core install chromium`, or set CARDSET_CHROME to an existing Chrome/Chromium.',
+      ffmpeg: ffmpegOk(), github: { tokenFound: !!githubToken(), signedInAs }, workingDirectory: cwd,
+    });
+  });
+
+  return server;
+}
+
+export async function startMcpServer() {
+  const server = createServer();
+  const transport = new StdioServerTransport();
+  const closed = new Promise(resolve => { transport.onclose = resolve; process.stdin.once('end', resolve); });
+  await server.connect(transport);
+  await closed; // returns when the host closes the pipe
+}

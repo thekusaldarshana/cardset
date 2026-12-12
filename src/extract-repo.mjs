@@ -23,7 +23,7 @@ export function parseRepoRef(input) {
 }
 
 const API = 'https://api.github.com';
-async function gh(path, { allow404 = false } = {}) {
+export async function gh(path, { allow404 = false } = {}) {
   const headers = { accept: 'application/vnd.github+json', 'user-agent': 'cardset/0.1', 'x-github-api-version': '2022-11-28' };
   const token = githubToken(); if (token) headers.authorization = `Bearer ${token}`;
   // A stalled connection must never freeze a run: every call gets a hard 12s limit.
@@ -146,4 +146,26 @@ async function dominantColor(browser, dataUrl) {
       return best;
     }, dataUrl);
   } finally { await page.close(); }
+}
+
+// The signed-in user (from GITHUB_TOKEN / GH_TOKEN / `gh auth token`), or null when there is no usable login.
+export async function viewer() {
+  if (!githubToken()) return null;
+  try { const { data } = await gh('/user'); return data?.login ? { login: data.login, name: data.name || null } : null; }
+  catch (e) { if (e instanceof RateLimitError) throw e; return null; }
+}
+
+// Repositories the signed-in user can read: their own, collaborations and organisations (private ones included),
+// most recently pushed first. Capped at 5 pages (500 repos); anything beyond that can still be typed by hand.
+export async function listMyRepos({ query = '', limit = 500 } = {}) {
+  if (!githubToken()) return [];
+  const out = [];
+  for (let page = 1; page <= 5 && out.length < limit; page++) {
+    const { data } = await gh(`/user/repos?per_page=100&page=${page}&sort=pushed&affiliation=owner,collaborator,organization_member`);
+    if (!Array.isArray(data) || !data.length) break;
+    for (const r of data) out.push({ fullName: r.full_name, description: r.description || '', private: !!r.private, fork: !!r.fork, archived: !!r.archived, stars: r.stargazers_count, pushedAt: r.pushed_at });
+    if (data.length < 100) break;
+  }
+  const q = query.trim().toLowerCase();
+  return (q ? out.filter(r => r.fullName.toLowerCase().includes(q) || r.description.toLowerCase().includes(q)) : out).slice(0, limit);
 }
