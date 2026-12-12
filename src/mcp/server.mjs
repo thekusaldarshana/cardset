@@ -54,7 +54,7 @@ export function createServer({ cwd = process.cwd() } = {}) {
       const files = r.files.map(f => path.resolve(f));
       const extra = r.outputs.map(o => path.join(out, o.name)).filter(f => !files.includes(f));
       const result = {
-        ok: true, outDir: out, page: path.resolve(r.page), cloud: r.cloud ? { url: r.cloud.url, ogImage: r.cloud.ogImage } : null, cards: files.filter(f => /^(card|year)-/.test(path.basename(f))), og: files.find(f => f.endsWith('og.png')) || null, otherFiles: extra,
+        ok: true, outDir: out, page: path.resolve(r.page), cloud: r.cloud ? { id: r.cloud.id, url: r.cloud.url, ogImage: r.cloud.ogImage, deleteCommand: `cardset delete ${r.cloud.id}` } : null, cards: files.filter(f => /^(card|year)-/.test(path.basename(f))), og: files.find(f => f.endsWith('og.png')) || null, otherFiles: extra,
         link: r.link, brand: { accent: r.brand.accent, bg: r.brand.bg, mode: r.brand.mode, font: r.font.family }, layoutIssues: r.issues, notes: r.notes,
       };
       const res = text(result);

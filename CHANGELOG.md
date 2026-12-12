@@ -2,6 +2,16 @@
 
 All notable changes are listed here. Format: [Keep a Changelog](https://keepachangelog.com/), versioning: [SemVer](https://semver.org/).
 
+## [0.1.0] - 2026-12-13
+
+### Added
+- `cardset delete <link-or-id>`: removes an online copy. Accepts a creation URL or a 12-character id, asks for confirmation (`--yes` required without a terminal), looks for the token in `--token`, `CARDSET_DELETE_TOKEN`, the per-user registry, then a matching `cardset.json`; explains 401/403/404/429/5xx and the lost-token route. `cardset delete --list` shows creations saved on this computer.
+- Uploads save the delete token in `cardset.json` and in `~/.config/cardset/creations.json` (both `0600`). `--json` output carries `cloud.id` and `cloud.deleteCommand`; the token only with `--show-token`.
+
+### Changed
+- Cloud upload uses the direct-upload flow (manifest → signed tickets → finalize), so packs with video work; files over the server limits are refused before sending.
+- The token file moved from `.cardset-cloud.json` to `cardset.json`.
+
 ## [0.0.4] - 2026-12-12
 
 ### Added

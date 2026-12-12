@@ -18,6 +18,7 @@ export const OPTIONS = {
   'allow-local': { type: 'boolean' },
   yes: { type: 'boolean', short: 'y' },
   json: { type: 'boolean' },
+  'show-token': { type: 'boolean' },
   help: { type: 'boolean', short: 'h' },
   version: { type: 'boolean', short: 'v' },
 };
@@ -48,6 +49,6 @@ export function parseCli(argv) {
     },
     brandFile: v.brand, year, seed: v.seed,
     attribution: !v['no-attribution'], allowLocal: !!v['allow-local'],
-    noOpen: !!v['no-open'], yes: !!v.yes, json: !!v.json, help: !!v.help, version: !!v.version,
+    noOpen: !!v['no-open'], yes: !!v.yes, json: !!v.json, showToken: !!v['show-token'], help: !!v.help, version: !!v.version,
   };
 }

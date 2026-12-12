@@ -107,6 +107,8 @@ Flags answer questions ahead of time: the guided flow only asks about what you d
 | `--all` | Everything: launch cards, year in review, reel and carousel video |
 | `--carousel` | Also write `carousel.mp4` (1280×720): one full turn of the coverflow. Needs FFmpeg |
 | `--no-cloud` / `--cloud` | Skip the upload / upload even without a terminal or for a private repo |
+| `--show-token` | With `--json`: also print the online delete token (secret) |
+| `cardset delete <link-or-id>` | Remove the online copy (`--yes`, `--token`, `--list`, `--json`) |
 | `--no-open` | Do not open the page in your browser when done |
 | `--no-share` | Skip `og.png` and `snippet.html` |
 | `-y, --yes` | No questions, use flags and defaults |
@@ -127,8 +129,21 @@ At a terminal, cardset uploads the media to OpenDX and gives you three things yo
 - **Who can see it:** anyone with the link. Links are unguessable and unlisted, but not private.
 - **Private repos are never uploaded** unless you say `--cloud` or answer yes to the prompt.
 - **Scripts and agents** (no terminal, `--json`, the MCP server) do not upload unless you pass `--cloud`.
-- **Delete it:** `cardset delete ./cardset/out/<owner>/<repo>`. The token lives in `.cardset-cloud.json` next to the files (owner-only permissions).
+- **Limits:** PNG ≤ 5 MiB, MP4 ≤ 30 MiB, 60 MiB and 24 files in total. Published links do not expire.
 - **Turn it off for good:** `--no-cloud`, or `CARDSET_NO_CLOUD=1`.
+
+#### Delete it
+
+```
+cardset delete https://opendx.kusaldarshana.com/cardset/creations/<id>   # or just the 12-character id
+cardset delete --list                                                    # creations saved on this computer (no network)
+```
+
+It asks first; `--yes` skips the question (required without a terminal). Cached copies can linger for up to 5 minutes after a delete, and previews other sites already fetched are out of our hands.
+
+- **Where the delete token lives:** the server shows it once and keeps only a hash, so cardset saves it in two owner-only (`0600`) places: `cardset.json` in the output folder, and `~/.config/cardset/creations.json` (or `$XDG_CONFIG_HOME/cardset/`). It is never printed, and never written to `index.html`, `snippet.html` or the files that are uploaded. Do not commit or share `cardset.json` from a cloud run. `--json --show-token` prints it on request.
+- **Token lookup order:** `--token`, `CARDSET_DELETE_TOKEN`, the registry, then a `cardset.json` in the current folder or `--out`.
+- **Lost the token?** Email `kusal@kusaldarshana.com` with the link and prove you control the source: a file `cardset-remove-<id>.txt` in the repo's default branch, or at `/.well-known/cardset-remove-<id>.txt` on the site.
 
 Prefer your own hosting? Run with `--base-url https://you.example/cards/`, upload the folder there, and post the URL of `index.html`: its preview shows `og.png`.
 
@@ -174,6 +189,8 @@ The output lists the files, detected brand, layout `issues` and degraded-result 
 ```
 
 Claude Code: `claude mcp add cardset -- npx -y @opendx/cardset mcp`
+
+Antigravity (agy): `agy mcp add cardset npx -y @opendx/cardset mcp` (needs cardset ≥ 0.0.3; earlier versions have no `mcp` subcommand and treat `mcp` as a website to render, which fails at browser launch). To run it from a local clone instead: `agy mcp add cardset /absolute/path/to/cardset/bin/cardset.mjs mcp`.
 
 | Tool | What it does |
 |---|---|

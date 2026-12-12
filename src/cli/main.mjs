@@ -12,7 +12,7 @@ import { logo } from './logo.mjs';
 import { HELP, VERSION, MCP_HELP } from './help.mjs';
 import { explain } from './errors.mjs';
 import { openInBrowser } from './open.mjs';
-import { deleteCreation } from '../cloud.mjs';
+import { runDelete } from './delete.mjs';
 import { classify } from '../index.mjs';
 import { pathToFileURL } from 'node:url';
 
@@ -203,8 +203,8 @@ function links(r) {
 }
 
 // ---------------------------------------------------------------- plain / json output (no TTY, agents, CI)
-function printJson(r) {
-  console.log(JSON.stringify({ ok: true, outDir: path.resolve(r.outDir), files: r.files.map(f => path.resolve(f)), og: r.files.some(f => f.endsWith('og.png')) ? path.resolve(r.outDir, 'og.png') : null, link: r.link, brand: { accent: r.brand.accent, bg: r.brand.bg, mode: r.brand.mode, font: r.font.family }, issues: r.issues, notes: r.notes, page: path.resolve(r.page), videos: r.videos.map(v => path.resolve(v)), cloud: r.cloud ? { url: r.cloud.url, ogImage: r.cloud.ogImage } : null }, null, 2));
+function printJson(r, showToken = false) {
+  console.log(JSON.stringify({ ok: true, outDir: path.resolve(r.outDir), files: r.files.map(f => path.resolve(f)), og: r.files.some(f => f.endsWith('og.png')) ? path.resolve(r.outDir, 'og.png') : null, link: r.link, brand: { accent: r.brand.accent, bg: r.brand.bg, mode: r.brand.mode, font: r.font.family }, issues: r.issues, notes: r.notes, page: path.resolve(r.page), videos: r.videos.map(v => path.resolve(v)), cloud: r.cloud ? { id: r.cloud.id, url: r.cloud.url, ogImage: r.cloud.ogImage, deleteCommand: `cardset delete ${r.cloud.id}`, ...(showToken ? { deleteToken: r.cloud.deleteToken } : {}) } : null }, null, 2));
 }
 function printPlain(r) {
   console.log(`✔ ${r.cards.length} images → ${path.resolve(r.outDir)}`);
@@ -212,7 +212,7 @@ function printPlain(r) {
   if (r.issues.length) console.log(`  ⚠ layout issues: ${r.issues.join('; ')}`);
   for (const n of r.notes) console.log(`  note: ${n}`);
   console.log(`  page: ${pathToFileURL(path.resolve(r.page)).href}`);
-  if (r.cloud) console.log(`  share: ${r.cloud.url}\n  image: ${r.cloud.ogImage}`);
+  if (r.cloud) console.log(`  share: ${r.cloud.url}\n  image: ${r.cloud.ogImage}\n  delete: cardset delete ${r.cloud.id}   (token saved in cardset.json, keep it private)`);
 }
 
 async function installChromium(pretty) {
@@ -233,11 +233,7 @@ export async function main(argv) {
     await startMcpServer(); // resolves when the host closes stdin
     return 0;
   }
-  if (argv[0] === 'delete') {
-    const target = argv[1] || '.';
-    try { const rec = await deleteCreation(target); console.log(`${pc.green('✔')} Deleted ${rec.url}`); return 0; }
-    catch (e) { console.error(`${pc.red('✖')} ${e.message}`); return 1; }
-  }
+  if (argv[0] === 'delete') return runDelete(argv.slice(1));
   let cli;
   try { cli = parseCli(argv); }
   catch (e) {
@@ -282,12 +278,12 @@ export async function main(argv) {
       else throw new Error('Chromium is required. Run `npx playwright-core install chromium`, or set CARDSET_CHROME to an existing Chrome/Chromium binary.');
     }
 
-    if (cli.json) printJson(r);
+    if (cli.json) printJson(r, cli.showToken);
     else if (pretty) {
       result(r, a);
       const opened = !cli.noOpen && openInBrowser(pathToFileURL(path.resolve(r.page)).href);
       p.log.success(`${opened ? 'Opened in your browser.' : 'Your page is ready.'}\n${links(r)}`);
-      if (r.cloud) p.log.info(dim(`Delete the online copy any time: cardset delete ${tidy(path.resolve(r.outDir))}`));
+      if (r.cloud) p.log.info(dim(`Delete the online copy any time: cardset delete ${r.cloud.id}   (token saved in ${tidy(path.resolve(r.outDir, 'cardset.json'))}, keep that file private)`));
       p.outro(`${pc.green('Done')} in ${secs(Date.now() - t0)}  ${dim('·')}  ${dim('star it? github.com/thekusaldarshana/cardset')}`);
     }
     else printPlain(r);

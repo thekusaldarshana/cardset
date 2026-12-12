@@ -211,3 +211,135 @@ test('cli args: --all expands to everything; cloud flags are tri-state', () => {
   assert.equal(parseCli(['a/b', '--cloud']).given.cloud, true);
   assert.equal(parseCli(['a/b', '--no-open']).noOpen, true);
 });
+
+// ---------------------------------------------------------------- cloud delete
+async function cloudSandbox() {
+  const fs = await import('node:fs/promises'), os = await import('node:os'), path = await import('node:path');
+  const cfg = await fs.mkdtemp(path.join(os.tmpdir(), 'cs-cfg-'));
+  const prev = { dir: process.env.CARDSET_CONFIG_DIR, tok: process.env.CARDSET_DELETE_TOKEN };
+  process.env.CARDSET_CONFIG_DIR = cfg; delete process.env.CARDSET_DELETE_TOKEN;
+  return { fs, path, cfg, done: async () => { for (const [k, v] of [['CARDSET_CONFIG_DIR', prev.dir], ['CARDSET_DELETE_TOKEN', prev.tok]]) v === undefined ? delete process.env[k] : (process.env[k] = v); await fs.rm(cfg, { recursive: true, force: true }); } };
+}
+
+test('delete: only a bare id or a creation URL on our host is accepted', async () => {
+  const { parseTarget } = await import('../src/cloud.mjs');
+  const id = 'k3j9x0a7b2cd';
+  assert.equal(parseTarget(id), id);
+  assert.equal(parseTarget(`https://opendx.kusaldarshana.com/cardset/creations/${id}`), id);
+  assert.equal(parseTarget(`https://opendx.kusaldarshana.com/cardset/creations/${id}/og.png`), id);
+  for (const bad of ['', 'short', 'K3J9X0A7B2CD', `${id}x`, `https://evil.example/cardset/creations/${id}`, `https://opendx.kusaldarshana.com.evil.example/cardset/creations/${id}`,
+    `https://u:p@opendx.kusaldarshana.com/cardset/creations/${id}`, `http://opendx.kusaldarshana.com/cardset/creations/${id}`, `https://opendx.kusaldarshana.com/other/${id}`, `https://opendx.kusaldarshana.com/cardset/creations/${id}/../x`, '../../etc/passwd', `${id}/../x`, null])
+    assert.throws(() => parseTarget(bad), /creation|link|id/i, String(bad));
+});
+
+test('delete: token lookup order is --token, env, registry, then a matching cardset.json', async () => {
+  const sb = await cloudSandbox();
+  try {
+    const { findToken, saveCreation } = await import('../src/cloud.mjs');
+    const id = 'aaaaaaaaaaaa', dir = await sb.fs.mkdtemp(sb.path.join(sb.cfg, 'out-'));
+    assert.equal(await findToken(id, { dirs: [dir] }), null);
+    await sb.fs.writeFile(sb.path.join(dir, 'cardset.json'), JSON.stringify({ cloud: { id, deleteToken: 'cdt_fromfile000' } }));
+    await sb.fs.writeFile(sb.path.join(dir, 'other.json'), '{}');
+    assert.deepEqual(await findToken(id, { dirs: [dir] }), { token: 'cdt_fromfile000', source: sb.path.join(dir, 'cardset.json') });
+    assert.equal(await findToken('bbbbbbbbbbbb', { dirs: [dir] }), null, 'a cardset.json for another id is ignored');
+    await saveCreation({ id, url: 'u', token: 'cdt_registry000', createdAt: 'now', source: 'o/r' });
+    assert.equal((await findToken(id, { dirs: [dir] })).token, 'cdt_registry000');
+    assert.deepEqual(await findToken(id, { env: { CARDSET_DELETE_TOKEN: 'cdt_env0000000' }, dirs: [dir] }), { token: 'cdt_env0000000', source: 'CARDSET_DELETE_TOKEN' });
+    assert.equal((await findToken(id, { token: 'cdt_flag0000000', env: { CARDSET_DELETE_TOKEN: 'cdt_env0000000' } })).source, '--token');
+    await assert.rejects(() => findToken(id, { token: 'bad token\r\nx: y' }), /token/);
+  } finally { await sb.done(); }
+});
+
+test('registry: owner-only file and directory, entry removed on delete', async () => {
+  const sb = await cloudSandbox();
+  try {
+    const { saveCreation, removeCreation, registryPath, listCreations } = await import('../src/cloud.mjs');
+    await saveCreation({ id: 'cccccccccccc', url: 'https://x/y', token: 'cdt_secret0000', createdAt: '2026-01-01', source: 'o/r' });
+    assert.equal((await sb.fs.stat(registryPath())).mode & 0o777, 0o600);
+    assert.equal((await sb.fs.stat(sb.path.dirname(registryPath()))).mode & 0o777, 0o700);
+    assert.deepEqual((await listCreations()).map(c => c.id), ['cccccccccccc']);
+    assert.ok(!JSON.stringify(await listCreations()).includes('cdt_secret'), 'listing never carries the token');
+    assert.equal(await removeCreation('cccccccccccc'), true);
+    assert.deepEqual(await listCreations(), []);
+  } finally { await sb.done(); }
+});
+
+test('delete: response codes map to clear outcomes, and the request is built from the id only', async () => {
+  const { deleteRemote } = await import('../src/cloud.mjs');
+  const id = 'dddddddddddd'; let seen;
+  const mk = (status, headers = {}) => async (url, init) => { seen = { url, init }; return new Response('{}', { status, headers }); };
+  let r = await deleteRemote(id, 'cdt_tok000000', { fetchImpl: mk(200) });
+  assert.equal(r.outcome, 'deleted'); assert.match(r.message, /5 minutes/);
+  assert.equal(seen.url, `https://opendx.kusaldarshana.com/api/cardset/creations/${id}`);
+  assert.equal(seen.init.method, 'DELETE'); assert.equal(seen.init.headers.authorization, 'Bearer cdt_tok000000'); assert.match(seen.init.headers['user-agent'], /^cardset\//); assert.equal(seen.init.redirect, 'error');
+  assert.equal((await deleteRemote(id, 't', { fetchImpl: mk(404) })).outcome, 'gone');
+  for (const s of [401, 403]) { r = await deleteRemote(id, 't', { fetchImpl: mk(s) }); assert.equal(r.outcome, 'error'); assert.match(r.hint, /kusal@kusaldarshana\.com/); assert.ok(r.hint.includes(`cardset-remove-${id}.txt`)); assert.ok(r.hint.includes('.well-known')); }
+  r = await deleteRemote(id, 't', { fetchImpl: mk(429, { 'retry-after': '90' }) }); assert.match(r.message, /90 seconds/);
+  r = await deleteRemote(id, 't', { fetchImpl: mk(503) }); assert.match(r.message, /retry/);
+  r = await deleteRemote(id, 't', { fetchImpl: async () => { throw Object.assign(new Error('fetch failed'), { cause: { code: 'ENOTFOUND' } }); } });
+  assert.equal(r.outcome, 'network'); assert.match(r.message, /ENOTFOUND/);
+});
+
+test('delete command: needs --yes without a terminal, deletes, cleans registry and marks cardset.json', async () => {
+  const sb = await cloudSandbox();
+  const cwd = process.cwd();
+  try {
+    const { runDelete } = await import('../src/cli/delete.mjs');
+    const { saveCreation, listCreations } = await import('../src/cloud.mjs');
+    const id = 'eeeeeeeeeeee', dir = await sb.fs.mkdtemp(sb.path.join(sb.cfg, 'out-'));
+    await sb.fs.writeFile(sb.path.join(dir, 'cardset.json'), JSON.stringify({ cloud: { id, url: 'u', deleteToken: 'cdt_secret0000' } }));
+    await saveCreation({ id, url: 'u', token: 'cdt_secret0000', createdAt: 'now' });
+    process.chdir(dir);
+    const lines = [], io = { tty: false, out: l => lines.push(l), err: l => lines.push(l) };
+    assert.equal(await runDelete([id], io), 2, 'refuses non-interactively without --yes');
+    assert.equal(await runDelete(['not-an-id', '--yes'], io), 2);
+    assert.equal(await runDelete([id, '--yes'], { ...io, fetchImpl: async () => new Response('{}', { status: 403 }) }), 1);
+    assert.equal((await listCreations()).length, 1, 'a failed delete keeps the registry entry');
+    assert.equal(await runDelete([id, '--yes', '--json'], { ...io, fetchImpl: async () => new Response('{"deleted":true}', { status: 200 }) }), 0);
+    assert.deepEqual(await listCreations(), []);
+    const j = JSON.parse(await sb.fs.readFile(sb.path.join(dir, 'cardset.json'), 'utf8'));
+    assert.equal(j.cloud.deleted, true); assert.ok(!('deleteToken' in j.cloud));
+    assert.ok(!lines.join('\n').includes('cdt_secret'), 'the token is never printed');
+  } finally { process.chdir(cwd); await sb.done(); }
+});
+
+test('upload: direct-upload flow saves the token privately and keeps it out of every shareable file', async () => {
+  const sb = await cloudSandbox();
+  try {
+    const { uploadCreation } = await import('../src/cloud.mjs');
+    const { buildPage } = await import('../src/page.mjs');
+    const crypto = await import('node:crypto');
+    const dir = await sb.fs.mkdtemp(sb.path.join(sb.cfg, 'out-'));
+    await sb.fs.writeFile(sb.path.join(dir, 'card-1-cover.png'), 'png'); await sb.fs.writeFile(sb.path.join(dir, 'og.png'), 'og');
+    const meta = { link: 'https://github.com/o/r', source: { repo: 'o/r' }, brand: { accent: '#111111', bg: '#222222', mode: 'dark' }, font: { family: 'Inter' } };
+    const calls = [];
+    const real = globalThis.fetch;
+    globalThis.fetch = async (url, init = {}) => {
+      calls.push([init.method || 'GET', String(url)]);
+      if (String(url).endsWith('/api/cardset/creations')) return new Response(JSON.stringify({ id: 'ffffffffffff', deleteToken: 'cdt_secret0000', uploads: { 'card-1-cover.png': { url: 'https://store.example/up', fields: { a: '1' }, fileField: 'file' }, 'og.png': { url: 'https://store.example/up', fields: {} } }, finalize: { method: 'POST', url: 'https://opendx.kusaldarshana.com/api/cardset/creations/ffffffffffff/finalize', headers: { authorization: 'Bearer cdt_secret0000' } } }), { status: 202 });
+      if (String(url).startsWith('https://store.example')) return new Response('{}', { status: 200 });
+      return new Response(JSON.stringify({ id: 'ffffffffffff', url: 'https://opendx.kusaldarshana.com/cardset/creations/ffffffffffff', ogImage: 'https://x/og.png', files: {}, deleteToken: 'cdt_secret0000' }), { status: 201 });
+    };
+    let rec;
+    try { rec = await uploadCreation({ outDir: dir, names: ['card-1-cover.png', 'og.png'], meta, title: 'o/r' }); } finally { globalThis.fetch = real; }
+    assert.equal(calls.length, 4); assert.equal(rec.deleteToken, 'cdt_secret0000');
+    assert.ok(!JSON.stringify(rec).includes('cdt_secret') && !JSON.stringify({ ...rec }).includes('cdt_secret'), 'token is non-enumerable');
+    const reg = JSON.parse(await sb.fs.readFile(sb.path.join(sb.cfg, 'creations.json'), 'utf8'));
+    assert.equal(reg.creations.ffffffffffff.token, 'cdt_secret0000');
+    const html = buildPage({ meta: { ...meta, generatedAt: '2026-01-01T00:00:00Z' }, name: 'n', title: 't', desc: 'd', cards: [{ file: 'card-1-cover.png', id: 'cover', label: 'c' }], og: 'og.png', videos: [], files: [], dest: 'https://example.com', ogUrl: rec.ogImage, cloud: rec });
+    assert.ok(!html.includes('cdt_'), 'index.html never carries the token');
+    assert.ok(!(await import('node:fs')).readFileSync(new URL('../src/index.mjs', import.meta.url), 'utf8').match(/snippet[^\n]*deleteToken/), 'snippet never references the token');
+    void crypto;
+  } finally { await sb.done(); }
+});
+
+test('upload: over-limit files are refused before anything is sent', async () => {
+  const sb = await cloudSandbox();
+  try {
+    const { buildManifest, CloudError } = await import('../src/cloud.mjs');
+    const dir = await sb.fs.mkdtemp(sb.path.join(sb.cfg, 'out-'));
+    await sb.fs.writeFile(sb.path.join(dir, 'card-1-cover.png'), Buffer.alloc(5 * 1048576 + 1));
+    const meta = { link: 'https://github.com/o/r', source: { repo: 'o/r' }, brand: { accent: '#111111', bg: '#222222', mode: 'dark' }, font: { family: 'Inter' } };
+    await assert.rejects(() => buildManifest({ outDir: dir, names: ['card-1-cover.png'], meta, title: 't' }), e => e instanceof CloudError && /limit/.test(e.message));
+  } finally { await sb.done(); }
+});

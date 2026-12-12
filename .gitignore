@@ -4,3 +4,7 @@ report/
 *.log
 .DS_Store
 .rebadge/
+
+# Launch campaign: private working folder (drafts, accounts notes, assets)
+launch/
+docs/LAUNCH_PLAN.md

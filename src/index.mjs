@@ -71,15 +71,11 @@ export async function generate(input, { out, note, brandOverride = {}, allowLoca
 
     const videos = [];
     let reelInfo = null, carouselInfo = null;
-    const cardsOf = key => cardFiles.filter(r => r.set === key).map(r => r.file);
     if (reel) {
       try {
-        reelInfo = await step('reel', async () => makeReel({ files: cardsOf(sets[0].key), out: path.join(out, 'reel.mp4'), seed: seed || String(input), bg: brand.bg }), r => ({ transitions: r.transitions }));
-        videos.push({ file: 'reel.mp4', label: sets[0].key === 'year' ? `${year} reel (9:16)` : 'Reel (9:16)', tall: true, poster: path.basename(cardsOf(sets[0].key)[0]) });
-        if (sets.length > 1) {
-          const y = makeReel({ files: cardsOf('year'), out: path.join(out, 'year-reel.mp4'), seed: (seed || String(input)) + ':year', bg: brand.bg });
-          reelInfo = { ...reelInfo, year: y }; videos.push({ file: 'year-reel.mp4', label: `${year} reel (9:16)`, tall: true, poster: path.basename(cardsOf('year')[0]) });
-        }
+        // One reel across every card (launch cards, then the year in review when 'all').
+        reelInfo = await step('reel', async () => makeReel({ files: cardFiles.map(r => r.file), out: path.join(out, 'reel.mp4'), seed: seed || String(input), bg: brand.bg }), r => ({ transitions: r.transitions }));
+        videos.push({ file: 'reel.mp4', label: 'Reel (9:16)', tall: true, poster: path.basename(cardFiles[0].file) });
       } catch (e) { notes.push('Reel skipped: ' + e.message); }
     }
     if (carousel) {
@@ -119,6 +115,7 @@ export async function generate(input, { out, note, brandOverride = {}, allowLoca
       catch (e) { notes.push(`Cloud upload skipped: ${e.message}`); meta.notes.push(`Cloud upload skipped: ${e.message}. Your files are safe locally.`); }
     }
     meta.cloud = cloudRec;
+    if (cloudRec?.notes) { for (const n of cloudRec.notes) { notes.push(n); meta.notes.push(n); } delete cloudRec.notes; }
 
     const ogUrl = !share ? null : base ? `${base}og.png` : cloudRec ? cloudRec.ogImage : 'og.png';
     const snippetOg = ogUrl && ogUrl.startsWith('http') ? ogUrl : 'https://YOUR-SITE/og.png';
@@ -129,7 +126,10 @@ export async function generate(input, { out, note, brandOverride = {}, allowLoca
     const sizes = await Promise.all(mediaNames.map(async n => ({ name: n, bytes: (await fs.stat(path.join(out, n))).size })));
     const pageCards = rendered.filter(r => r.id !== 'og').map(r => ({ file: path.basename(r.file), id: r.id, label: r.label }));
     await fs.writeFile(path.join(out, 'index.html'), buildPage({ meta, name, title, desc, cards: pageCards, og: share ? 'og.png' : null, videos, files: sizes, dest: main.link, ogUrl, base, cloud: cloudRec, snippet }));
-    await fs.writeFile(path.join(out, 'cardset.json'), JSON.stringify(meta, null, 2));
+    // The delete token lives only here (owner-only file), never in index.html, snippet.html or anything we return.
+    const jsonPath = path.join(out, 'cardset.json');
+    await fs.writeFile(jsonPath, JSON.stringify(cloudRec ? { ...meta, cloud: { ...cloudRec, deleteToken: cloudRec.deleteToken } } : meta, null, 2), cloudRec ? { mode: 0o600 } : undefined);
+    if (cloudRec) await fs.chmod(jsonPath, 0o600);
     const outputs = [...sizes, { name: 'index.html', bytes: (await fs.stat(path.join(out, 'index.html'))).size }, { name: 'cardset.json', bytes: (await fs.stat(path.join(out, 'cardset.json'))).size }];
     return { ...meta, outDir: out, files: rendered.map(r => r.file), videos: videos.map(v => path.join(out, v.file)), page: path.join(out, 'index.html'), outputs };
   } finally { if (!given) await browser.close(); }
