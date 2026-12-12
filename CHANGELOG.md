@@ -2,6 +2,13 @@
 
 All notable changes are listed here. Format: [Keep a Changelog](https://keepachangelog.com/), versioning: [SemVer](https://semver.org/).
 
+## [0.1.1] - 2026-12-13
+
+### Changed
+- The guided flow asks where the source comes from first: this folder, one of your GitHub repositories, any public repository, or a website.
+- `index.html` and the hosted page now share one layout: cardset header and footer, source links, fixed-size videos, the link-preview snippet. The link-preview image no longer squeezes.
+- Uploads send the project name as the title, plus links (repo, website, owner) and the full brand palette so the hosted page matches.
+
 ## [0.1.0] - 2026-12-13
 
 ### Added
