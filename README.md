@@ -127,7 +127,16 @@ A tap on a link preview opens the URL that was *posted*, and the image only deco
 
 ## For AI agents
 
-Install the skill from [`skills/cardset/SKILL.md`](skills/cardset/SKILL.md) or call the CLI with `--json`:
+Install the skill into your agents (Claude Code, Codex, Cursor, OpenCode, Antigravity and others) with the open
+[skills](https://skills.sh) installer:
+
+```bash
+npx skills add thekusaldarshana/cardset -g
+```
+
+Or copy the one-prompt setup from the [OpenDX page](https://opendx.kusaldarshana.com/products/cardset). The skill is a
+single file, [`skills/cardset/SKILL.md`](skills/cardset/SKILL.md). Installing the npm package alone does not add the
+skill. You can also call the CLI directly with `--json`:
 
 ```bash
 cardset . --note "v1.4: faster cold start" --out ./cards --base-url https://you.example/cards/ --json
