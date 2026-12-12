@@ -103,6 +103,10 @@ export async function generate(input, { out, note, brandOverride = {}, allowLoca
     const name = repo ? repo.name : (site.siteName || new URL(site.finalUrl).host);
     const title = repo ? `${repo.name}${repo.description ? ' — ' + repo.description : ''}` : (site.ogTitle || site.h1 || site.title || name);
     const desc = note || (repo ? (repo.description || `${repo.fullName} on GitHub`) : (site.ogDescription || site.description || ''));
+    // Where to find the project: the repo, its homepage, its owner on GitHub (or the site itself). Shown on both pages.
+    const links = repo
+      ? [{ label: 'Repository', url: main.link }, ...(repo.homepage && /^https?:\/\//i.test(repo.homepage) ? [{ label: 'Website', url: repo.homepage }] : []), { label: `@${repo.fullName.split('/')[0]} on GitHub`, url: `https://github.com/${repo.fullName.split('/')[0]}` }]
+      : [{ label: 'Website', url: site.finalUrl }];
     const base = baseUrl ? baseUrl.replace(/\/?$/, '/') : null;
     if (share && !base && !cloud) meta.notes.push('No --base-url given: the page uses a relative og:image, which link-preview crawlers will NOT resolve. Turn on cloud sharing, or re-run with --base-url https://where-you-host-it/');
 
@@ -111,7 +115,7 @@ export async function generate(input, { out, note, brandOverride = {}, allowLoca
     if (cloud && repo?.private && cloud !== 'force') { notes.push('Not uploaded: this repo is private. Use --cloud to upload it anyway.'); meta.notes.push('Not uploaded: this repo is private. Use --cloud to upload it anyway.'); cloud = false; }
     if (cloud) {
       const names = [...rendered.map(r => path.basename(r.file)), ...videos.map(v => v.file)];
-      try { cloudRec = await step('cloud', () => uploadCreation({ outDir: out, names, meta, title, description: desc, url: cloudUrl }), r => ({ url: r.url })); }
+      try { cloudRec = await step('cloud', () => uploadCreation({ outDir: out, names, meta, title: name, description: desc, links, url: cloudUrl }), r => ({ url: r.url })); }
       catch (e) { notes.push(`Cloud upload skipped: ${e.message}`); meta.notes.push(`Cloud upload skipped: ${e.message}. Your files are safe locally.`); }
     }
     meta.cloud = cloudRec;
@@ -125,7 +129,7 @@ export async function generate(input, { out, note, brandOverride = {}, allowLoca
     const mediaNames = [...rendered.map(r => path.basename(r.file)), ...videos.map(v => v.file), ...(share ? ['snippet.html'] : [])];
     const sizes = await Promise.all(mediaNames.map(async n => ({ name: n, bytes: (await fs.stat(path.join(out, n))).size })));
     const pageCards = rendered.filter(r => r.id !== 'og').map(r => ({ file: path.basename(r.file), id: r.id, label: r.label }));
-    await fs.writeFile(path.join(out, 'index.html'), buildPage({ meta, name, title, desc, cards: pageCards, og: share ? 'og.png' : null, videos, files: sizes, dest: main.link, ogUrl, base, cloud: cloudRec, snippet }));
+    await fs.writeFile(path.join(out, 'index.html'), buildPage({ meta, name, title, desc, cards: pageCards, og: share ? 'og.png' : null, videos, files: sizes, dest: main.link, ogUrl, base, cloud: cloudRec, snippet, links }));
     // The delete token lives only here (owner-only file), never in index.html, snippet.html or anything we return.
     const jsonPath = path.join(out, 'cardset.json');
     await fs.writeFile(jsonPath, JSON.stringify(cloudRec ? { ...meta, cloud: { ...cloudRec, deleteToken: cloudRec.deleteToken } } : meta, null, 2), cloudRec ? { mode: 0o600 } : undefined);

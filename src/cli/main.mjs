@@ -89,37 +89,36 @@ async function ask(cli, env) {
 
   if (!a.input) {
     const here = localRepo();
-    // Signed in to GitHub (token or `gh`)? Offer their repositories, searchable, private ones included.
-    let mine = [], who = null;
-    const sp = p.spinner();
-    if (githubToken()) {
+    const signedIn = !!githubToken();
+    // First choose WHERE the source comes from; being signed in to GitHub must not silently decide it.
+    const from = bail(await p.select({
+      message: 'What are you making cards for?',
+      options: [
+        ...(here ? [{ value: 'here', label: 'This folder', hint: here }] : []),
+        ...(signedIn ? [{ value: 'mine', label: 'One of my GitHub repositories', hint: 'pick from your list, private ones included' }] : []),
+        { value: 'public', label: 'Any public GitHub repository', hint: 'owner/repo or a github.com link' },
+        { value: 'site', label: 'A website', hint: 'any live URL, no repository needed' },
+      ],
+    }));
+    if (from === 'here') a.input = here;
+    else if (from === 'mine') {
+      const sp = p.spinner();
+      let mine = [], who = null;
       sp.start('Loading your GitHub repositories');
-      try { who = await viewer(); mine = who ? await listMyRepos() : []; sp.stop(who ? `Signed in as ${pc.bold(who.login)} ${dim('· ' + mine.length + ' repositories')}` : 'GitHub token found but not usable, skipping your repositories'); }
+      try { who = await viewer(); mine = who ? await listMyRepos() : []; sp.stop(who ? `Signed in as ${pc.bold(who.login)} ${dim('· ' + mine.length + ' repositories')}` : 'GitHub token found but not usable'); }
       catch (e) { sp.stop(dim(`Could not load your repositories (${e.message.split('.')[0]})`)); }
+      if (mine.length) {
+        env.privateRepos = new Set(mine.filter(r => r.private).map(r => r.fullName));
+        a.input = bail(await p.autocomplete({
+          message: 'Which repository? (type to search)', maxItems: 8, placeholder: 'start typing a name',
+          options: mine.map(r => ({ value: r.fullName, label: r.fullName, hint: [r.private ? 'private' : null, r.archived ? 'archived' : null, r.description].filter(Boolean).join(' · ').slice(0, 46) || undefined })),
+          filter: (search, o) => `${o.label} ${o.hint || ''}`.toLowerCase().includes(search.toLowerCase()),
+        }));
+      } else p.log.warn('No repositories to list, type one instead.');
     }
-    if (mine.length) {
-      env.privateRepos = new Set(mine.filter(r => r.private).map(r => r.fullName));
-      const options = [
-        ...(here ? [{ value: here, label: here, hint: 'this folder' }] : []),
-        ...mine.filter(r => r.fullName !== here).map(r => ({ value: r.fullName, label: r.fullName, hint: [r.private ? 'private' : null, r.archived ? 'archived' : null, r.description].filter(Boolean).join(' · ').slice(0, 46) || undefined })),
-        { value: '__other', label: 'Another GitHub repo or website…', hint: 'type it' },
-      ];
-      const choice = bail(await p.autocomplete({
-        message: 'Which repository? (type to search)', options, maxItems: 8, placeholder: 'start typing a name',
-        filter: (search, o) => o.value === '__other' || `${o.label} ${o.hint || ''}`.toLowerCase().includes(search.toLowerCase()),
-      }));
-      a.input = choice === '__other' ? null : choice;
-    } else if (here) {
-      const choice = bail(await p.select({
-        message: 'What are you making cards for?',
-        options: [
-          { value: here, label: here, hint: 'this folder' },
-          { value: '__other', label: 'Another GitHub repo or website' },
-        ],
-      }));
-      a.input = choice === '__other' ? null : choice;
-    }
-    if (!a.input) a.input = bail(await p.text({ message: 'GitHub repo or website', placeholder: 'owner/repo, https://your-site.com, or . for this folder', validate: validateSource })).trim();
+    if (!a.input) a.input = bail(await p.text(from === 'site'
+      ? { message: 'Website URL', placeholder: 'https://your-site.com', validate: v => (/^(https?:\/\/)?[\w-]+(\.[\w-]+)+(\/.*)?$/.test((v || '').trim()) ? undefined : 'Enter a website address, e.g. https://your-site.com') }
+      : { message: 'GitHub repo, website, or . for this folder', placeholder: 'owner/repo, https://your-site.com, or .', validate: validateSource })).trim();
   }
 
   const repoLike = isRepoInput(a.input);

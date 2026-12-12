@@ -343,3 +343,12 @@ test('upload: over-limit files are refused before anything is sent', async () =>
     await assert.rejects(() => buildManifest({ outDir: dir, names: ['card-1-cover.png'], meta, title: 't' }), e => e instanceof CloudError && /limit/.test(e.message));
   } finally { await sb.done(); }
 });
+
+test('page: shared chrome, text-safe links, fixed video boxes, link-preview keeps its ratio', async () => {
+  const { buildPage } = await import('../src/page.mjs');
+  const meta = { kind: 'repo', link: 'https://github.com/o/r', generatedAt: '2026-01-01T00:00:00Z', font: { family: 'Inter' }, brand: { mode: 'dark', bg: '#000000', fg: '#ffffff', muted: '#999999', line: '#222222', accent: '#3178c6', onAccent: '#ffffff' } };
+  const html = buildPage({ meta, name: 'r', title: 't', desc: 'd', cards: [{ file: 'card-1.png', id: 'cover', label: 'c' }], og: 'og.png', videos: [{ file: 'reel.mp4', label: 'Reel', tall: true }, { file: 'carousel.mp4', label: 'Carousel' }], files: [], dest: 'https://github.com/o/r', ogUrl: 'og.png', links: [{ label: 'Website', url: 'https://x.dev' }, { label: '"><script>alert(1)</script>', url: 'https://e.com' }] });
+  assert.match(html, /class="top"/); assert.match(html, /class="foot"/); assert.match(html, /products\/cardset/);
+  assert.match(html, /class="v916"/); assert.match(html, /class="v169"/); assert.match(html, /aspect-ratio:1200\/630/);
+  assert.ok(!html.includes('<script>alert(1)'), 'link labels are escaped');
+});

@@ -13,7 +13,7 @@ export class CloudError extends Error { constructor(m, status) { super(m); this.
 const kindOf = name => (name === 'og.png' ? 'og' : /^reel\.mp4$/.test(name) ? 'reel' : name === 'carousel.mp4' ? 'carousel' : 'card');
 
 // What goes to the server is exactly the generated media. No HTML: the server renders its own page from the manifest.
-export async function buildManifest({ outDir, names, meta, title, description }) {
+export async function buildManifest({ outDir, names, meta, title, description, links = [] }) {
   const files = [];
   for (const name of names) {
     const buf = await fs.readFile(path.join(outDir, name));
@@ -27,7 +27,8 @@ export async function buildManifest({ outDir, names, meta, title, description })
   const manifest = {
     schema: 1, cliVersion: VERSION, title, description: description || '',
     source: meta.source?.repo ? { kind: 'repo', name: meta.source.repo, url: meta.link } : { kind: 'site', name: new URL(meta.link).host, url: meta.link },
-    brand: { accent: meta.brand.accent, bg: meta.brand.bg, mode: meta.brand.mode, font: meta.font.family },
+    brand: { accent: meta.brand.accent, bg: meta.brand.bg, mode: meta.brand.mode, font: meta.font.family, fg: meta.brand.fg, muted: meta.brand.muted, line: meta.brand.line, onAccent: meta.brand.onAccent },
+    links: links.slice(0, 6).map(l => ({ label: l.label, url: l.url })),
     note: meta.note || undefined,
     files: files.map(({ buf, ...f }) => f),
   };
@@ -37,8 +38,8 @@ export async function buildManifest({ outDir, names, meta, title, description })
 // Direct upload (contract v1): 1) POST the manifest, get one signed ticket per file; 2) send each file straight to storage
 // (Vercel functions cap request bodies at 4.5 MB, a pack with video is bigger); 3) finalize, the server validates every
 // file (size, sha256, magic bytes, dimensions) before anything is published.
-export async function uploadCreation({ outDir, names, meta, title, description, url = CLOUD_URL, signal, onProgress = () => {} }) {
-  const { manifest, files } = await buildManifest({ outDir, names, meta, title, description });
+export async function uploadCreation({ outDir, names, meta, title, description, links, url = CLOUD_URL, signal, onProgress = () => {} }) {
+  const { manifest, files } = await buildManifest({ outDir, names, meta, title, description, links });
   const ua = { 'user-agent': `cardset/${VERSION}` };
   const api = async (u, init) => {
     // A host with several addresses can have one that is unreachable from here (seen: a CDN IP that times out on connect).
