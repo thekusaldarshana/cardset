@@ -57,7 +57,7 @@ static share page. It runs on your machine: no account, no server, no image mode
 **Needs:** Node.js 20 or newer, and a Chromium browser. FFmpeg is optional (only for `--reel`).
 
 ```bash
-npm install -g cardset
+npm install -g @thekusaldarshana/cardset
 npx playwright-core install chromium     # once, if you have no Chrome/Chromium installed
 cardset honojs/hono --out ./hono-cards
 ```
@@ -68,7 +68,7 @@ Open `./hono-cards/pack.html` to see everything, or post the PNGs directly.
 <summary>Without installing</summary>
 
 ```bash
-npx cardset honojs/hono --out ./hono-cards
+npx @thekusaldarshana/cardset honojs/hono --out ./hono-cards
 ```
 </details>
 

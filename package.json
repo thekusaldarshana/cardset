@@ -1,5 +1,5 @@
 {
-  "name": "cardset",
+  "name": "@thekusaldarshana/cardset",
   "version": "0.0.1",
   "description": "Brand-matched card packs, link previews and reels for builders and their agents. Local-first, deterministic, no AI image generation.",
   "type": "module",
