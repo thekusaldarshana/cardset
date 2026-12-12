@@ -1,0 +1,6 @@
+node_modules/
+cardset-out/
+report/
+*.log
+.DS_Store
+.rebadge/

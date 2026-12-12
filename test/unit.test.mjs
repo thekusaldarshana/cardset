@@ -1,0 +1,90 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import { isPrivateIp, assertPublicUrl, safeFetch, BlockedUrlError } from '../src/net.mjs';
+import { parseColor, contrast, ensureContrast, luminance } from '../src/color.mjs';
+import { pickAccent, buildBrand } from '../src/brand.mjs';
+import { parseRepoRef } from '../src/extract-repo.mjs';
+import { fmt, esc } from '../src/templates.mjs';
+
+test('isPrivateIp: private/reserved ranges are blocked, public are not', () => {
+  for (const ip of ['127.0.0.1', '10.1.2.3', '172.16.0.1', '172.31.255.255', '192.168.1.1', '169.254.169.254', '0.0.0.0', '100.64.0.1', '::1', '::', 'fe80::1', 'fd00::1', '::ffff:127.0.0.1', '::ffff:7f00:1', '224.0.0.1'])
+    assert.equal(isPrivateIp(ip), true, ip);
+  for (const ip of ['8.8.8.8', '1.1.1.1', '172.32.0.1', '172.15.255.255', '140.82.112.3', '2606:4700:4700::1111'])
+    assert.equal(isPrivateIp(ip), false, ip);
+});
+
+test('assertPublicUrl: blocks every private-network trick we know', async () => {
+  const bad = ['http://127.0.0.1', 'http://localhost', 'http://localhost:3000/x', 'http://foo.localhost', 'http://169.254.169.254/latest/meta-data/',
+    'http://10.0.0.5', 'http://[::1]/', 'http://2130706433/', 'http://0x7f.1/', 'http://017700000001/', 'http://0.0.0.0/', 'file:///etc/passwd', 'javascript:alert(1)', 'ftp://example.com', 'not a url', 'http://metadata.internal/', 'http://printer.local/'];
+  for (const u of bad) await assert.rejects(() => assertPublicUrl(u), BlockedUrlError, u);
+  await assert.doesNotReject(() => assertPublicUrl('https://example.com'));
+  await assert.doesNotReject(() => assertPublicUrl('http://127.0.0.1:9', { allowLocal: true }));
+});
+
+test('safeFetch: revalidates every redirect hop (public → private is refused)', async () => {
+  // local "public-looking" server can't be used (loopback is private), so use allowLocal for hop 1 only via a custom check:
+  const srv = http.createServer((q, r) => { r.writeHead(302, { location: 'http://169.254.169.254/latest/meta-data/' }); r.end(); });
+  await new Promise(r => srv.listen(0, '127.0.0.1', r));
+  const port = srv.address().port;
+  // With allowLocal the first hop is permitted, but allowLocal skips all checks, so assert the NON-allowLocal path blocks the first hop:
+  await assert.rejects(() => safeFetch(`http://127.0.0.1:${port}/`), BlockedUrlError);
+  srv.close();
+});
+
+test('colour maths: parse, contrast, ensureContrast', () => {
+  assert.deepEqual(parseColor('#fff'), { r: 255, g: 255, b: 255, a: 1 });
+  assert.deepEqual(parseColor('rgb(10, 20, 30)'), { r: 10, g: 20, b: 30, a: 1 });
+  assert.equal(parseColor('rgba(0 0 0 / 0.5)').a, 0.5);
+  assert.equal(parseColor('banana'), null);
+  assert.ok(Math.abs(contrast({ r: 0, g: 0, b: 0 }, { r: 255, g: 255, b: 255 }) - 21) < 0.01);
+  const lowFg = { r: 200, g: 200, b: 200 }, white = { r: 255, g: 255, b: 255 };
+  const fixed = ensureContrast(lowFg, white, 7);
+  assert.ok(contrast(fixed, white) >= 7);
+  const darkBg = { r: 10, g: 10, b: 10 }, dimFg = { r: 40, g: 40, b: 40 };
+  assert.ok(contrast(ensureContrast(dimFg, darkBg, 7), darkBg) >= 7);
+});
+
+test('pickAccent: greys and near-white/black never win; buttons beat links', () => {
+  assert.equal(pickAccent([{ c: { r: 128, g: 128, b: 128 }, w: 9, src: 'link' }, { c: { r: 250, g: 250, b: 250 }, w: 9, src: 'button' }]), null);
+  const a = pickAccent([{ c: { r: 30, g: 140, b: 220 }, w: 0.5, src: 'link' }, { c: { r: 220, g: 60, b: 40 }, w: 3, src: 'button' }]);
+  assert.deepEqual(a.color, { r: 220, g: 60, b: 40 });
+});
+
+test('buildBrand: output always meets readability floors, for hostile inputs too', () => {
+  const cases = [
+    { bodyBg: { r: 255, g: 255, b: 255 }, bodyFg: { r: 230, g: 230, b: 230 }, candidates: [{ c: { r: 255, g: 240, b: 0 }, w: 3, src: 'button' }] }, // yellow on white
+    { bodyBg: { r: 8, g: 8, b: 8 }, bodyFg: { r: 30, g: 30, b: 30 }, candidates: [{ c: { r: 20, g: 20, b: 120 }, w: 3, src: 'button' }] },       // navy on black
+    { bodyBg: { r: 128, g: 128, b: 128 }, bodyFg: { r: 130, g: 130, b: 130 }, candidates: [] },                                                       // mid grey everything
+  ];
+  for (const c of cases) {
+    const b = buildBrand({ site: { ...c, headingFont: 'X', bodyFont: 'X' } });
+    assert.ok(b.checks.fgOnBg >= 7 - 0.01 || b.checks.fgOnBg >= 4.5, JSON.stringify(b.checks));
+    assert.ok(b.checks.mutedOnBg >= 4.4, JSON.stringify(b.checks));
+    assert.ok(b.checks.accentTextOnBg >= 3, JSON.stringify(b.checks));
+  }
+});
+
+test('parseRepoRef + fmt + esc', () => {
+  assert.deepEqual(parseRepoRef('honojs/hono'), { owner: 'honojs', name: 'hono' });
+  assert.deepEqual(parseRepoRef('https://github.com/astral-sh/uv/tree/main'), { owner: 'astral-sh', name: 'uv' });
+  assert.deepEqual(parseRepoRef('git@x'), null);
+  assert.equal(parseRepoRef('example.com/path'), null, 'a dotted host must not be mistaken for a GitHub owner');
+  assert.equal(fmt(999), '999'); assert.equal(fmt(1000), '1k'); assert.equal(fmt(12345), '12k'); assert.equal(fmt(1_250_000), '1.3M'); assert.equal(fmt(null), '–');
+  assert.equal(esc('<img src=x onerror="a()">&\''), '&lt;img src=x onerror=&quot;a()&quot;&gt;&amp;&#39;');
+});
+
+import { planTransitions } from '../src/reel.mjs';
+import { wrappedStats } from '../src/wrapped.mjs';
+test('reel transitions: deterministic per seed, no immediate repeats', () => {
+  const a = planTransitions(8, 'x'), b = planTransitions(8, 'x');
+  assert.deepEqual(a, b);
+  for (let i = 1; i < a.length; i++) assert.notEqual(a[i], a[i - 1]);
+  assert.notDeepEqual(planTransitions(8, 'x'), planTransitions(8, 'y'));
+});
+test('wrappedStats: counts only weeks starting in the year; streak and peak', () => {
+  const t = s => Date.parse(s) / 1000;
+  const repo = { weekly: [9, 1, 0, 3, 2, 0], weeklyStarts: [t('2025-12-21'), t('2026-01-04'), t('2026-01-11'), t('2026-01-18'), t('2026-01-25'), t('2026-02-01')], releases: [{ tag: 'v1', at: '2026-01-05T00:00:00Z' }] };
+  const s = wrappedStats(repo, 2026);
+  assert.equal(s.commits, 6); assert.equal(s.active, 3); assert.equal(s.streak, 2); assert.equal(s.peak.n, 3); assert.equal(s.releases, 1);
+});

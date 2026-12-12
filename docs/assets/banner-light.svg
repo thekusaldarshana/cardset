@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="300" viewBox="0 0 1280 300" role="img" aria-label="cardset: Your repo&apos;s release, as a swipeable card pack.">
+  <title>cardset: Your repo&apos;s release, as a swipeable card pack.</title>
+  <rect width="1280" height="300" rx="20" fill="#F7F5F0"/>
+  <text x="72" y="104" font-family="ui-sans-serif, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="96" font-weight="700" letter-spacing="-2" fill="#16161A">card<tspan fill="#9e702c">set</tspan></text>
+  <text x="76" y="154" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="26" fill="#5E5E66">cardset wrapped owner/repo --reel</text>
+  <text x="76" y="196" font-family="ui-sans-serif, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="24" fill="#16161A" opacity="0.85">Your repo&apos;s release, as a swipeable card pack.</text>
+  <text x="76" y="234" font-family="ui-sans-serif, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="20" fill="#5E5E66">Local-first · Deterministic · No AI-drawn images</text>
+  <g transform="translate(860,50)">
+    <rect width="120" height="213" rx="14" fill="#EFECE5" stroke="#D3CEC3" stroke-width="2"/>
+    <rect x="14" y="28" width="70" height="8" rx="4" fill="#16161A" opacity="0.9"/>
+    <rect x="14" y="48" width="92" height="44" rx="6" fill="#F7F5F0" stroke="#D3CEC3"/>
+    <rect x="22" y="58" width="50" height="5" rx="2.5" fill="#5E5E66"/>
+    <rect x="22" y="70" width="64" height="5" rx="2.5" fill="#5E5E66"/>
+    <rect x="22" y="82" width="38" height="5" rx="2.5" fill="#9e702c"/>
+    <rect x="14" y="110" width="30" height="10" rx="5" fill="#9e702c"/>
+    <rect x="14" y="128" width="80" height="10" rx="5" fill="#5E5E66" opacity="0.6"/>
+    <rect x="30" y="182" width="60" height="6" rx="3" fill="#16161A" opacity="0.75"/>
+  </g>
+  <g transform="translate(990,34)">
+    <rect width="120" height="213" rx="14" fill="#EFECE5" stroke="#D3CEC3" stroke-width="2"/>
+    <rect x="14" y="28" width="70" height="8" rx="4" fill="#16161A" opacity="0.9"/>
+    <rect x="14" y="48" width="92" height="44" rx="6" fill="#F7F5F0" stroke="#D3CEC3"/>
+    <rect x="22" y="58" width="50" height="5" rx="2.5" fill="#5E5E66"/>
+    <rect x="22" y="70" width="64" height="5" rx="2.5" fill="#5E5E66"/>
+    <rect x="22" y="82" width="38" height="5" rx="2.5" fill="#31827a"/>
+    <rect x="14" y="110" width="52" height="10" rx="5" fill="#31827a"/>
+    <rect x="14" y="128" width="62" height="10" rx="5" fill="#5E5E66" opacity="0.6"/>
+    <rect x="30" y="182" width="60" height="6" rx="3" fill="#16161A" opacity="0.75"/>
+  </g>
+  <g transform="translate(1120,50)">
+    <rect width="120" height="213" rx="14" fill="#EFECE5" stroke="#D3CEC3" stroke-width="2"/>
+    <rect x="14" y="28" width="70" height="8" rx="4" fill="#16161A" opacity="0.9"/>
+    <rect x="14" y="48" width="92" height="44" rx="6" fill="#F7F5F0" stroke="#D3CEC3"/>
+    <rect x="22" y="58" width="50" height="5" rx="2.5" fill="#5E5E66"/>
+    <rect x="22" y="70" width="64" height="5" rx="2.5" fill="#5E5E66"/>
+    <rect x="22" y="82" width="38" height="5" rx="2.5" fill="#9e702c"/>
+    <rect x="14" y="110" width="74" height="10" rx="5" fill="#9e702c"/>
+    <rect x="14" y="128" width="44" height="10" rx="5" fill="#5E5E66" opacity="0.6"/>
+    <rect x="30" y="182" width="60" height="6" rx="3" fill="#16161A" opacity="0.75"/>
+  </g>
+</svg>
