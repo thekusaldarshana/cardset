@@ -49,20 +49,20 @@ export async function uploadCreation({ outDir, names, meta, title, description, 
       try { return await fetch(u, { ...init, signal: signal || AbortSignal.timeout(120_000), headers: { ...ua, ...init.headers } }); }
       catch (e) {
         if (attempt < 8 && RETRY.has(e.cause?.code) && !signal?.aborted) continue;
-        throw new CloudError(`Could not reach cardset cloud (${e.name === 'TimeoutError' ? 'timed out' : e.cause?.code || e.message})`);
+        throw new CloudError(`Cardset Cloud is not reachable right now (${e.name === 'TimeoutError' ? 'the connection timed out' : e.cause?.code || 'network error'}). Check your connection and try again.`);
       }
     }
   };
   const fail = async (res, what) => {
     const body = await res.json().catch(() => null);
-    if (res.status === 429) throw new CloudError(`Upload limit reached, try again in ${res.headers.get('retry-after') || 'a while'} seconds`, 429);
-    throw new CloudError(body?.error?.message || `${what}: the server answered ${res.status}`, res.status);
+    if (res.status === 429) throw new CloudError(`Cardset Cloud upload limit reached. Try again in ${res.headers.get('retry-after') || 'a while'} seconds.`, 429);
+    throw new CloudError(body?.error?.message || `${what}: Cardset Cloud returned an error (${res.status}). Try again in a moment.`, res.status);
   };
 
   const create = await api(`${url}/api/cardset/creations`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(manifest) });
   if (create.status !== 202) return fail(create, 'Could not start the upload');
   const ticket = await create.json().catch(() => null);
-  if (!ticket?.id || !ticket.uploads || !ticket.finalize) throw new CloudError('Unexpected reply from the server');
+  if (!ticket?.id || !ticket.uploads || !ticket.finalize) throw new CloudError('Cardset Cloud sent an unexpected reply. Try again in a moment.');
 
   const cleanup = () => api(`${url}/api/cardset/creations/${ticket.id}`, { method: 'DELETE', headers: { authorization: `Bearer ${ticket.deleteToken}` } }).catch(() => {});
   try {
@@ -71,12 +71,12 @@ export async function uploadCreation({ outDir, names, meta, title, description, 
     const worker = async () => {
       for (let f = queue.shift(); f; f = queue.shift()) {
         const t = ticket.uploads[f.name];
-        if (!t) throw new CloudError(`The server gave no upload ticket for ${f.name}`);
+        if (!t) throw new CloudError(`Cardset Cloud did not accept ${f.name}. Try again in a moment.`);
         const form = new FormData();
         for (const [k, v] of Object.entries(t.fields || {})) form.append(k, String(v));
         form.append(t.fileField || 'file', new Blob([f.buf], { type: f.name.endsWith('.mp4') ? 'video/mp4' : 'image/png' }), f.name);
         const r = await api(t.url, { method: t.method || 'POST', body: form });
-        if (!r.ok) throw new CloudError(`Storage rejected ${f.name} (${r.status})`, r.status);
+        if (!r.ok) throw new CloudError(`Cardset Cloud could not accept ${f.name} (error ${r.status}). Try again in a moment.`, r.status);
         onProgress(++done, files.length);
       }
     };
@@ -85,7 +85,7 @@ export async function uploadCreation({ outDir, names, meta, title, description, 
     const fin = await api(ticket.finalize.url, { method: ticket.finalize.method || 'POST', headers: ticket.finalize.headers || {} });
     if (fin.status !== 201 && fin.status !== 200) return await fail(fin, 'Could not finish the upload');
     const body = await fin.json().catch(() => null);
-    if (!body?.url || !body?.id) throw new CloudError('Unexpected reply from the server');
+    if (!body?.url || !body?.id) throw new CloudError('Cardset Cloud sent an unexpected reply. Try again in a moment.');
     const record = { id: body.id, url: body.url, ogImage: body.ogImage, files: body.files || {}, api: url, createdAt: new Date().toISOString() };
     const token = body.deleteToken || ticket.deleteToken;
     // The token is shown once and the server keeps only its hash: persist it before anything else can fail.
@@ -161,15 +161,15 @@ export const LOST_TOKEN_HELP = id => `Lost the token? Email kusal@kusaldarshana.
 export async function deleteRemote(id, token, { base = CLOUD_URL, fetchImpl = fetch } = {}) {
   let res;
   try { res = await fetchImpl(`${base}/api/cardset/creations/${id}`, { method: 'DELETE', redirect: 'error', headers: { authorization: `Bearer ${token}`, 'user-agent': `cardset/${VERSION}` }, signal: AbortSignal.timeout(30_000) }); }
-  catch (e) { return { outcome: 'network', status: 0, message: `Could not reach cardset cloud (${e.name === 'TimeoutError' ? 'timed out' : e.cause?.code || e.message}). Nothing was changed; check your connection and run the command again.` }; }
+  catch (e) { return { outcome: 'network', status: 0, message: `Cardset Cloud is not reachable right now (${e.name === 'TimeoutError' ? 'the connection timed out' : e.cause?.code || 'network error'}). Nothing was changed; check your connection and run the command again.` }; }
   const s = res.status;
   if (s === 200) return { outcome: 'deleted', status: s, message: 'Deleted. Cached copies of the page and files can linger for up to 5 minutes, and previews other sites already fetched are out of our hands.' };
   if (s === 404) return { outcome: 'gone', status: s, message: 'Already deleted, or it never existed. Nothing to do.' };
-  if (s === 401) return { outcome: 'error', status: s, message: 'The server did not receive a delete token.', hint: LOST_TOKEN_HELP(id) };
+  if (s === 401) return { outcome: 'error', status: s, message: 'Cardset Cloud did not receive a delete token.', hint: LOST_TOKEN_HELP(id) };
   if (s === 403) return { outcome: 'error', status: s, message: 'That token is not the delete token for this creation.', hint: LOST_TOKEN_HELP(id) };
   if (s === 429) { const ra = res.headers.get('retry-after'); return { outcome: 'error', status: s, message: `Rate limited. Try again ${ra ? `in ${ra} seconds` : 'in a little while'}.` }; }
-  if (s >= 500) return { outcome: 'error', status: s, message: `The server had a problem (${s}). Nothing was deleted; it is safe to retry in a minute.` };
-  return { outcome: 'error', status: s, message: `Unexpected answer from the server (${s}).` };
+  if (s >= 500) return { outcome: 'error', status: s, message: `Cardset Cloud had a problem (${s}). Nothing was deleted; it is safe to retry in a minute.` };
+  return { outcome: 'error', status: s, message: `Unexpected answer from Cardset Cloud (${s}).` };
 }
 
 // After a delete (or a 404): drop the registry entry and mark any local cardset.json for this id.

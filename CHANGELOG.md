@@ -2,6 +2,12 @@
 
 All notable changes are listed here. Format: [Keep a Changelog](https://keepachangelog.com/), versioning: [SemVer](https://semver.org/).
 
+## [0.1.3] - 2026-12-13
+
+### Changed
+- Upload and delete errors are phrased for users ("Cardset Cloud is not reachable right now…") and never name the storage provider.
+- Both pages carry a cardset tab icon in the creation's accent colour.
+
 ## [0.1.2] - 2026-12-13
 
 ### Changed

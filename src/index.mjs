@@ -116,7 +116,7 @@ export async function generate(input, { out, note, brandOverride = {}, allowLoca
     if (cloud) {
       const names = [...rendered.map(r => path.basename(r.file)), ...videos.map(v => v.file)];
       try { cloudRec = await step('cloud', () => uploadCreation({ outDir: out, names, meta, title: name, description: desc, links, url: cloudUrl }), r => ({ url: r.url })); }
-      catch (e) { notes.push(`Cloud upload skipped: ${e.message}`); meta.notes.push(`Cloud upload skipped: ${e.message}. Your files are safe locally.`); }
+      catch (e) { notes.push(`Not uploaded to Cardset Cloud. ${e.message}`); meta.notes.push(`Not uploaded to Cardset Cloud. ${e.message} Your files are saved locally.`); }
     }
     meta.cloud = cloudRec;
     if (cloudRec?.notes) { for (const n of cloudRec.notes) { notes.push(n); meta.notes.push(n); } delete cloudRec.notes; }

@@ -8,6 +8,8 @@ export const CARDSET_REPO = 'https://github.com/thekusaldarshana/cardset';
 export const CARDSET_PRODUCT = 'https://opendx.kusaldarshana.com/products/cardset';
 // The mark: three stacked cards, drawn with currentColor so it follows the page's brand colours.
 export const LOGO_SVG = '<svg viewBox="0 0 32 32" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="4" width="16" height="20" rx="3" opacity=".35"/><rect x="6" y="7" width="16" height="20" rx="3" opacity=".65"/><rect x="3" y="10" width="16" height="20" rx="3" fill="currentColor" fill-opacity=".15"/></svg>';
+// Tab icon: the same mark, drawn in the creation's accent colour, as a data: URI (the CSP allows img data:).
+export const faviconHref = accent => 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none" stroke="${accent}" stroke-width="2.4" stroke-linejoin="round"><rect x="9" y="4" width="16" height="20" rx="3" opacity=".45"/><rect x="6" y="7" width="16" height="20" rx="3" opacity=".75"/><rect x="3" y="10" width="16" height="20" rx="3" fill="${accent}" fill-opacity=".25"/></svg>`);
 export const SITE_HEADER = `<nav class="top"><a class="brand" href="${CARDSET_PRODUCT}" rel="noopener">${LOGO_SVG}<span>cardset</span></a><span class="navlinks"><a href="${CARDSET_REPO}" rel="noopener">GitHub</a><a href="${CARDSET_PRODUCT}" rel="noopener">Product</a></span></nav>`;
 export const SITE_FOOTER = date => `<footer class="foot"><span>Made with <a href="${CARDSET_PRODUCT}" rel="noopener">cardset</a>${date ? ` · ${esc(date)}` : ''}</span><span class="navlinks"><a href="${CARDSET_REPO}" rel="noopener">GitHub</a><a href="${CARDSET_PRODUCT}" rel="noopener">About cardset</a></span></footer>`;
 
@@ -50,6 +52,7 @@ export function buildPage({ meta, name, title, desc, cards, og, videos = [], fil
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; media-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <title>${esc(title).slice(0, 120)}</title>
+<link rel="icon" type="image/svg+xml" href="${faviconHref(b.accent)}">
 <meta name="description" content="${esc(desc).slice(0, 200)}">
 <meta property="og:type" content="website"><meta property="og:title" content="${esc(title).slice(0, 120)}"><meta property="og:description" content="${esc(desc).slice(0, 200)}">
 ${ogUrl ? `<meta property="og:image" content="${esc(ogUrl)}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">` : ''}

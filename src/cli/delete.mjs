@@ -52,7 +52,7 @@ export async function runDelete(argv, { tty = !!(process.stdout.isTTY && process
 
   if (!v.yes) {
     if (!tty || v.json) return fail('Refusing to delete without confirmation in a non-interactive run.', 'Add --yes to confirm.', 2);
-    const ok = await p.confirm({ message: `Permanently delete ${id} from cardset cloud? Its link will stop working.`, initialValue: false });
+    const ok = await p.confirm({ message: `Permanently delete ${id} from Cardset Cloud? Its link will stop working.`, initialValue: false });
     if (p.isCancel(ok) || !ok) { out('Cancelled. Nothing was deleted.'); return 0; }
   }
 

@@ -39,7 +39,7 @@ export function createServer({ cwd = process.cwd() } = {}) {
       year: z.number().int().min(2008).optional().describe('wrapped: year to review (default current)'),
       reel: z.boolean().default(false).describe('Also write reel.mp4 (needs ffmpeg; check cardset_doctor)'),
       carousel: z.boolean().default(false).describe('Also write carousel.mp4, one full turn of the coverflow (needs ffmpeg)'),
-      cloud: z.boolean().default(false).describe('Upload to cardset cloud and return a public share link + image URL. Off by default: only set this when the user asked for an online link, never for a private repo unless they said so'),
+      cloud: z.boolean().default(false).describe('Upload to Cardset Cloud and return a public share link + image URL. Off by default: only set this when the user asked for an online link, never for a private repo unless they said so'),
       share: z.boolean().default(true).describe('Write og.png, share.html and snippet.html'),
       brand: z.object({ accent: z.string().optional(), bg: z.string().optional(), fg: z.string().optional(), font: z.string().optional(), mode: z.enum(['dark', 'light']).optional() }).optional().describe('Override detected brand colours/font'),
       attribution: z.boolean().default(true).describe('Show the small "made with cardset" footer'),
