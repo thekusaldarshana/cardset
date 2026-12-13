@@ -10,7 +10,7 @@ Usage
   cardset delete <link-or-id> [--token <t>] [--yes] [--json]
   cardset delete --list
 
-  <link-or-id>   the creation link (https://opendx.kusaldarshana.com/cardset/creations/<id>) or its 12-character id
+  <link-or-id>   the creation link you got when you uploaded, or its 12-character id
   --token <t>    the delete token (default: CARDSET_DELETE_TOKEN, then the saved one)
   -y, --yes      do not ask for confirmation (required when there is no terminal)
   --list         show the creations this computer knows about (no network call)
@@ -52,7 +52,7 @@ export async function runDelete(argv, { tty = !!(process.stdout.isTTY && process
 
   if (!v.yes) {
     if (!tty || v.json) return fail('Refusing to delete without confirmation in a non-interactive run.', 'Add --yes to confirm.', 2);
-    const ok = await p.confirm({ message: `Permanently delete ${id} from opendx.kusaldarshana.com? Its link will stop working.`, initialValue: false });
+    const ok = await p.confirm({ message: `Permanently delete ${id} from cardset cloud? Its link will stop working.`, initialValue: false });
     if (p.isCancel(ok) || !ok) { out('Cancelled. Nothing was deleted.'); return 0; }
   }
 

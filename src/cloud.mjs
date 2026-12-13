@@ -49,7 +49,7 @@ export async function uploadCreation({ outDir, names, meta, title, description, 
       try { return await fetch(u, { ...init, signal: signal || AbortSignal.timeout(120_000), headers: { ...ua, ...init.headers } }); }
       catch (e) {
         if (attempt < 8 && RETRY.has(e.cause?.code) && !signal?.aborted) continue;
-        throw new CloudError(`Could not reach ${new URL(u).host} (${e.name === 'TimeoutError' ? 'timed out' : e.cause?.code || e.message})`);
+        throw new CloudError(`Could not reach cardset cloud (${e.name === 'TimeoutError' ? 'timed out' : e.cause?.code || e.message})`);
       }
     }
   };
@@ -161,7 +161,7 @@ export const LOST_TOKEN_HELP = id => `Lost the token? Email kusal@kusaldarshana.
 export async function deleteRemote(id, token, { base = CLOUD_URL, fetchImpl = fetch } = {}) {
   let res;
   try { res = await fetchImpl(`${base}/api/cardset/creations/${id}`, { method: 'DELETE', redirect: 'error', headers: { authorization: `Bearer ${token}`, 'user-agent': `cardset/${VERSION}` }, signal: AbortSignal.timeout(30_000) }); }
-  catch (e) { return { outcome: 'network', status: 0, message: `Could not reach ${new URL(base).host} (${e.name === 'TimeoutError' ? 'timed out' : e.cause?.code || e.message}). Nothing was changed; check your connection and run the command again.` }; }
+  catch (e) { return { outcome: 'network', status: 0, message: `Could not reach cardset cloud (${e.name === 'TimeoutError' ? 'timed out' : e.cause?.code || e.message}). Nothing was changed; check your connection and run the command again.` }; }
   const s = res.status;
   if (s === 200) return { outcome: 'deleted', status: s, message: 'Deleted. Cached copies of the page and files can linger for up to 5 minutes, and previews other sites already fetched are out of our hands.' };
   if (s === 404) return { outcome: 'gone', status: s, message: 'Already deleted, or it never existed. Nothing to do.' };

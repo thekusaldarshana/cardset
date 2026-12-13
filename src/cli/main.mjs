@@ -63,7 +63,7 @@ const LABELS = {
   render: ['Rendering images', d => `Rendered ${pc.bold(d.count)} images`],
   reel: ['Cutting the reel', d => `Reel cut${dim(` · ${d.transitions.length} seeded transitions`)}`],
   carousel: ['Filming the carousel, one full turn', d => `Carousel filmed${dim(` · ${d.cards} cards, ${d.seconds}s`)}`],
-  cloud: ['Uploading to OpenDX', d => `Uploaded ${dim('· ' + hostOf(d.url))}`],
+  cloud: ['Uploading to cardset cloud', () => 'Uploaded to cardset cloud'],
 };
 function swatch(hex) {
   const m = /^#?([0-9a-f]{6})$/i.exec(hex || ''); if (!m || !pc.isColorSupported) return '■';
@@ -152,7 +152,7 @@ async function ask(cli, env) {
 
   if (a.cloud === undefined) {
     const priv = env.privateRepos?.has(a.input);
-    a.cloud = bail(await p.confirm({ message: `Get a shareable link? ${dim(priv ? '(private repo: off by default)' : '(hosted on opendx.kusaldarshana.com, public to anyone with the link, delete any time)')}`, initialValue: !priv }));
+    a.cloud = bail(await p.confirm({ message: `Get a shareable link? ${dim(priv ? '(private repo: off by default)' : '(hosted on cardset cloud, public to anyone with the link, delete any time)')}`, initialValue: !priv }));
     if (a.cloud && priv) a.cloud = 'force';
   }
   if (a.note === undefined && a.mode === 'pack') {

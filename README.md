@@ -123,7 +123,7 @@ Flags answer questions ahead of time: the guided flow only asks about what you d
 
 ### Share it: cloud links
 
-At a terminal, cardset uploads the media to OpenDX and gives you three things you can use anywhere: a page (`https://opendx.kusaldarshana.com/cardset/creations/<id>`), an image URL (`…/og.png`) for link previews, and a URL per file. Pasting the page link into a chat or a post shows the preview image.
+At a terminal, cardset uploads the media to cardset cloud and gives you three things you can use anywhere: a page (`https://opendx.kusaldarshana.com/cardset/creations/<id>`), an image URL (`…/og.png`) for link previews, and a URL per file. Pasting the page link into a chat or a post shows the preview image.
 
 - **What is uploaded:** only the PNGs and MP4s cardset made, plus a small manifest (title, brand colours, file hashes). Never HTML, never your source code, no account, no tracking. The server builds the page itself.
 - **Who can see it:** anyone with the link. Links are unguessable and unlisted, but not private.
@@ -135,7 +135,7 @@ At a terminal, cardset uploads the media to OpenDX and gives you three things yo
 #### Delete it
 
 ```
-cardset delete https://opendx.kusaldarshana.com/cardset/creations/<id>   # or just the 12-character id
+cardset delete <creation link>   # or just the 12-character id
 cardset delete --list                                                    # creations saved on this computer (no network)
 ```
 

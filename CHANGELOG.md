@@ -2,6 +2,11 @@
 
 All notable changes are listed here. Format: [Keep a Changelog](https://keepachangelog.com/), versioning: [SemVer](https://semver.org/).
 
+## [0.1.2] - 2026-12-13
+
+### Changed
+- The CLI, MCP tool and hosted-page footer say "cardset cloud" instead of naming a domain.
+
 ## [0.1.1] - 2026-12-13
 
 ### Changed
