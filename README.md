@@ -190,7 +190,7 @@ The output lists the files, detected brand, layout `issues` and degraded-result 
 
 Claude Code: `claude mcp add cardset -- npx -y @opendx/cardset mcp`
 
-Antigravity (agy): `agy mcp add cardset npx -y @opendx/cardset mcp` (needs cardset ≥ 0.0.3; earlier versions have no `mcp` subcommand and treat `mcp` as a website to render, which fails at browser launch). To run it from a local clone instead: `agy mcp add cardset /absolute/path/to/cardset/bin/cardset.mjs mcp`.
+Antigravity (agy): `agy mcp add cardset npx -y @opendx/cardset mcp` (needs cardset ≥ 0.0.3; earlier versions have no `mcp` subcommand and treat `mcp` as a website to render, which fails at browser launch). To run it from a local clone instead (after `npm run build`): `agy mcp add cardset /absolute/path/to/cardset/dist/bin.js mcp`.
 
 | Tool | What it does |
 |---|---|

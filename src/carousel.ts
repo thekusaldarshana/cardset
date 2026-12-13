@@ -2,21 +2,48 @@
 // and offline by the carousel-video renderer (t is set frame by frame, so the video is deterministic).
 // Position model: a card at signed distance d from the centre is posed by interpolating between fixed stops.
 
-// Pure and self-contained on purpose: its source is embedded into the generated pages.
-export function poseFor(d) {
+export interface CardPose {
+  readonly x: number;
+  readonly z: number;
+  readonly r: number;
+  readonly s: number;
+  readonly b: number;
+  readonly o: number;
+  readonly zi: number;
+}
+
+// Pure and self-contained on purpose: its compiled JS source is embedded into the generated pages.
+export function poseFor(d: number): CardPose {
   const P = [
     { x: 0, z: 70, r: 0, s: 1.12, b: 1, o: 1 },
     { x: 0.793, z: -80, r: 26, s: 0.88, b: 0.82, o: 1 },
     { x: 1.38, z: -220, r: 36, s: 0.72, b: 0.62, o: 1 },
     { x: 1.7, z: -400, r: 40, s: 0.5, b: 0.4, o: 0 },
-  ];
-  const a = Math.min(Math.abs(d), 3), i = Math.min(Math.floor(a), 2), f = a - i, p = P[i], q = P[i + 1];
-  const L = (u, v) => u + (v - u) * f, sg = Math.sign(d);
-  return { x: sg * L(p.x, q.x), z: L(p.z, q.z), r: -sg * L(p.r, q.r), s: L(p.s, q.s), b: L(p.b, q.b), o: L(p.o, q.o), zi: Math.round(100 - a * 10) };
+  ] as const;
+  const a = Math.min(Math.abs(d), 3);
+  const i = Math.min(Math.floor(a), 2);
+  const f = a - i;
+  const p = P[i]!;
+  const q = P[i + 1]!;
+  const L = (u: number, v: number): number => u + (v - u) * f;
+  const sg = Math.sign(d);
+  return {
+    x: sg * L(p.x, q.x),
+    z: L(p.z, q.z),
+    r: -sg * L(p.r, q.r),
+    s: L(p.s, q.s),
+    b: L(p.b, q.b),
+    o: L(p.o, q.o),
+    zi: Math.round(100 - a * 10),
+  };
 }
 
 // Signed, wrapped distance of card i from the (fractional) centre position t among n cards.
-export function wrapDist(i, t, n) { let d = ((i - t) % n + n) % n; if (d > n / 2) d -= n; return d; }
+export function wrapDist(i: number, t: number, n: number): number {
+  let d = (((i - t) % n) + n) % n;
+  if (d > n / 2) d -= n;
+  return d;
+}
 
 // Applies poses to card elements. `w` is the card width in px (the 290px design is scaled by w / 290).
 export const APPLY_JS = `

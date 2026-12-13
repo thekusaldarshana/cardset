@@ -7,9 +7,9 @@ and what happened. You will get a reply within 7 days.
 
 ## Scope
 cardset fetches pages and renders scraped text, so the interesting areas are:
-- the URL guard (`src/net.mjs`): private ranges, redirects, sub-requests, DNS;
-- the render sandbox (`src/render.mjs`): the page must only load `data:` URIs;
-- HTML escaping of scraped text (`src/templates.mjs`, `src/index.mjs`), and the generated `index.html` (only our own inline script and style, strict CSP). Cloud uploads send media only, never HTML; the server renders its own page.
+- the URL guard (`src/net.ts`): private ranges, redirects, sub-requests, DNS;
+- the render sandbox (`src/render.ts`): the page must only load `data:` URIs;
+- HTML escaping of scraped text (`src/templates.ts`, `src/index.ts`), and the generated `index.html` (only our own inline script and style, strict CSP). Cloud uploads send media only, never HTML; the server renders its own page.
 
 ## Data that leaves your machine
 - **Cloud links upload by default when a person runs cardset at a terminal** (not for private repos, scripts, `--json` or the MCP server unless asked). Opt out with `--no-cloud` or `CARDSET_NO_CLOUD=1`.

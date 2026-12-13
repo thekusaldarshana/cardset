@@ -1,15 +1,17 @@
-import fs from 'node:fs';
 import pc from 'picocolors';
-import { logo } from './logo.mjs';
+import { VERSION } from '../version.js';
+import { logo } from './logo.js';
 
-export const VERSION = JSON.parse(fs.readFileSync(new URL('../../package.json', import.meta.url), 'utf8')).version;
+export { VERSION };
 
-export function HELP(tty) {
-  const h = s => pc.bold(s), c = s => pc.cyan(s), d = s => pc.dim(s);
-  const row = (l, r) => `  ${c(l.padEnd(24))}${r}`;
+export function HELP(tty: boolean): string {
+  const h = (s: string): string => pc.bold(s);
+  const c = (s: string): string => pc.cyan(s);
+  const d = (s: string): string => pc.dim(s);
+  const row = (l: string, r: string): string => `  ${c(l.padEnd(24))}${r}`;
   return [
-    tty ? '\n' + logo() + '\n' : '',
-    `${h('cardset')} ${d('v' + VERSION)}  turn a GitHub repo or live site into brand-matched launch cards`,
+    tty ? `\n${logo()}\n` : '',
+    `${h('cardset')} ${d(`v${VERSION}`)}  turn a GitHub repo or live site into brand-matched launch cards`,
     '',
     h('Usage'),
     `  cardset                         ${d('interactive: it asks, you pick')}`,
@@ -56,7 +58,7 @@ export function HELP(tty) {
     row('NO_COLOR', 'disable colours'),
     '',
     d('Docs: https://github.com/thekusaldarshana/cardset'),
-  ].filter(l => l !== undefined).join('\n');
+  ].join('\n');
 }
 
 export const MCP_HELP = `cardset mcp: run cardset as an MCP server on stdio, for AI coding agents.
