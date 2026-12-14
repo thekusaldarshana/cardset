@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { chromium, type Browser } from 'playwright-core';
@@ -35,9 +36,18 @@ export class NoBrowserError extends Error {
   }
 }
 
+function isWritableDir(dir: string): boolean {
+  try {
+    fs.accessSync(dir, fs.constants.W_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function launchEnv(): NodeJS.ProcessEnv | undefined {
   // POSIX Unix domain sockets have a 108-byte sun_path limit; long TMPDIR values crash Chromium's SingletonSocket.
-  if (process.platform !== 'win32' && (process.env.TMPDIR?.length ?? 0) > 50 && fs.existsSync('/tmp')) {
+  if (process.platform !== 'win32' && (process.env.TMPDIR?.length ?? 0) > 50 && isWritableDir('/tmp')) {
     return { ...process.env, TMPDIR: '/tmp' };
   }
   return undefined;
@@ -62,4 +72,25 @@ export function browserAvailable(): boolean {
     // not installed
   }
   return findChrome() !== null;
+}
+
+/**
+ * Resolves the bundled playwright-core CLI entrypoint safely under Node's package "exports" map.
+ * playwright-core@^1.66 exports "./package.json" (not "./cli.js"), so we read its "bin" field.
+ */
+export function resolvePlaywrightCli(): string {
+  const req = createRequire(import.meta.url);
+  const pkgPath = req.resolve('playwright-core/package.json');
+  const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8')) as {
+    bin?: string | Record<string, string>;
+  };
+  const binRel =
+    typeof pkg.bin === 'string'
+      ? pkg.bin
+      : pkg.bin?.['playwright-core'] ?? Object.values(pkg.bin ?? {})[0] ?? 'cli.js';
+  const cliPath = path.resolve(path.dirname(pkgPath), binRel);
+  if (!fs.existsSync(cliPath)) {
+    throw new Error(`playwright-core CLI not found at ${cliPath}`);
+  }
+  return cliPath;
 }

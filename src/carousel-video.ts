@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
-import { once } from 'node:events';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import type { Writable } from 'node:stream';
 import type { Browser } from 'playwright-core';
 import { APPLY_JS, CAROUSEL_CSS } from './carousel.js';
 import { esc } from './templates.js';
@@ -34,6 +34,28 @@ export function turnTimeline(n: number, { hold, move, fps }: TimelineOptions): n
     }
   }
   return frames;
+}
+
+/**
+ * Waits for a writable stream to drain (or close/error) or for the consumer process to exit,
+ * always detaching all event listeners on settlement so no listeners leak or reject unhandled.
+ */
+function waitForDrainOrExit(stream: Writable, exitPromise: Promise<unknown>): Promise<void> {
+  return new Promise<void>(resolve => {
+    let settled = false;
+    const finish = (): void => {
+      if (settled) return;
+      settled = true;
+      stream.off('drain', finish);
+      stream.off('close', finish);
+      stream.off('error', finish);
+      resolve();
+    };
+    stream.once('drain', finish);
+    stream.once('close', finish);
+    stream.once('error', finish);
+    void exitPromise.then(finish, finish);
+  });
 }
 
 export interface RenderCarouselVideoOptions {
@@ -155,7 +177,7 @@ const cards=[...document.querySelectorAll('.cc-card')];window.__setT=t=>applyPos
         prevT = t;
       }
       if (!ff.stdin.write(prevBuf)) {
-        await Promise.race([once(ff.stdin, 'drain'), ffExit]);
+        await waitForDrainOrExit(ff.stdin, ffExit);
       }
       if (i % 15 === 0) onProgress(i / timeline.length);
     }

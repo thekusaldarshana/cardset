@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import http from 'node:http';
@@ -6,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { buildBrand, pickAccent } from '../src/brand.js';
+import { browserAvailable, launch, resolvePlaywrightCli } from '../src/browser.js';
 import { APPLY_JS, poseFor, wrapDist } from '../src/carousel.js';
 import { turnTimeline } from '../src/carousel-video.js';
 import { parseCli, UsageError } from '../src/cli/args.js';
@@ -22,11 +24,12 @@ import {
   saveCreation,
   uploadCreation,
 } from '../src/cloud.js';
-import { contrast, ensureContrast, parseColor } from '../src/color.js';
+import { contrast, ensureContrast, parseColor, toHex } from '../src/color.js';
 import { parseRepoRef, RateLimitError, weeklyFromCommits } from '../src/extract-repo.js';
 import { assertPublicUrl, BlockedUrlError, isPrivateIp, safeFetch } from '../src/net.js';
 import { buildPage } from '../src/page.js';
 import { planTransitions } from '../src/reel.js';
+import { renderAll } from '../src/render.js';
 import { esc, fmt } from '../src/templates.js';
 import { TtlLruCache } from '../src/utils.js';
 import { wrappedStats } from '../src/wrapped.js';
@@ -770,4 +773,79 @@ test('page: shared chrome, text-safe links, fixed video boxes, link-preview keep
   assert.match(html, /class="v169"/);
   assert.match(html, /aspect-ratio:1200\/630/);
   assert.ok(!html.includes('<script>alert(1)'), 'link labels are escaped');
+});
+
+test('resolvePlaywrightCli: resolves playwright-core CLI safely under package exports', () => {
+  const cliPath = resolvePlaywrightCli();
+  assert.ok(cliPath.endsWith('cli.js'), cliPath);
+  const version = execFileSync(process.execPath, [cliPath, '--version'], { encoding: 'utf8' }).trim();
+  assert.match(version, /^Version \d+\.\d+/);
+});
+
+test('ensureContrast: serialized hex color strictly satisfies contrast floor after 8-bit quantization', () => {
+  const cases: Array<[{ r: number; g: number; b: number }, { r: number; g: number; b: number }, number]> = [
+    [{ r: 168, g: 176, b: 192 }, { r: 255, g: 255, b: 255 }, 4.5],
+    [{ r: 120, g: 120, b: 125 }, { r: 255, g: 255, b: 255 }, 12],
+    [{ r: 80, g: 90, b: 110 }, { r: 11, g: 13, b: 18 }, 4.5],
+    [{ r: 255, g: 85, b: 0 }, { r: 255, g: 255, b: 255 }, 3.2],
+  ];
+  for (const [fg, bg, min] of cases) {
+    const fixed = ensureContrast(fg, bg, min);
+    const roundTripped = parseColor(toHex(fixed));
+    assert.ok(roundTripped);
+    assert.ok(
+      contrast(roundTripped, bg) >= min,
+      `hex ${toHex(fixed)} contrast ${contrast(roundTripped, bg)} < ${min}`,
+    );
+  }
+});
+
+test('renderAll: isolates mixed viewports, preserves item order, and resets reused pages cleanly', async t => {
+  if (!browserAvailable()) {
+    t.skip('Chromium not available in test environment');
+    return;
+  }
+  const mkHtml = (w: number, h: number, top: string, bot: string, label: string, delayMs = 0): string =>
+    `<!doctype html><html><body style="margin:0;width:${w}px;height:${h}px;background:linear-gradient(180deg,${top} 0%,#111827 50%,${bot} 100%);display:flex;flex-direction:column;justify-content:space-between;padding:48px;box-sizing:border-box;color:#fff;font:700 56px sans-serif"><div>TOP-${label}</div><div id="mid">PENDING</div><div>BOT-${label}</div><script>window.__issues=[];setTimeout(()=>{document.getElementById('mid').textContent='READY-${label}';window.__ready=true;},${delayMs});</script></body></html>`;
+
+  const items = [
+    { id: 'c1', file: 'card-1.png', w: 1080, h: 1350, html: mkHtml(1080, 1350, '#ef4444', '#22c55e', '1', 80) },
+    { id: 'c2', file: 'card-2.png', w: 1080, h: 1350, html: mkHtml(1080, 1350, '#3b82f6', '#eab308', '2', 40) },
+    { id: 'og', file: 'og.png', w: 1200, h: 630, html: mkHtml(1200, 630, '#6366f1', '#ec4899', 'OG', 0) },
+    { id: 'c3', file: 'card-3.png', w: 1080, h: 1350, html: mkHtml(1080, 1350, '#f97316', '#14b8a6', '3', 60) },
+    { id: 'c4', file: 'card-4.png', w: 1080, h: 1350, html: mkHtml(1080, 1350, '#a855f7', '#06b6d4', '4', 90) },
+    { id: 'c5', file: 'card-5.png', w: 1080, h: 1350, html: mkHtml(1080, 1350, '#ec4899', '#84cc16', '5', 50) },
+  ];
+
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'cs-render-'));
+  const browser = await launch();
+  try {
+    const seqDir = path.join(dir, 'seq');
+    const parDir = path.join(dir, 'par');
+    const seq = await renderAll(browser, items, seqDir, { concurrency: 1 });
+    const par = await renderAll(browser, items, parDir, { concurrency: 4 });
+
+    // Order must match the original interleaved items array exactly.
+    assert.deepEqual(
+      par.map(r => r.id),
+      items.map(i => i.id),
+    );
+
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i]!;
+      const seqBuf = await fs.readFile(seq[i]!.file);
+      const parBuf = await fs.readFile(par[i]!.file);
+      // Verify PNG IHDR dimensions match expected w x h.
+      assert.equal(parBuf.readUInt32BE(16), it.w, `${it.file} width`);
+      assert.equal(parBuf.readUInt32BE(20), it.h, `${it.file} height`);
+      assert.equal(
+        Buffer.compare(seqBuf, parBuf),
+        0,
+        `${it.file} rendered differently under concurrent pool (mixed-viewport or stale __ready regression)`,
+      );
+    }
+  } finally {
+    await browser.close();
+    await fs.rm(dir, { recursive: true, force: true });
+  }
 });

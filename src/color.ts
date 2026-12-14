@@ -140,14 +140,23 @@ export const BLACK: RgbColor = Object.freeze({ r: 10, g: 10, b: 12 });
 const WHITE_LUM = luminance(WHITE);
 const BLACK_LUM = luminance(BLACK);
 
+function roundRgb(c: RgbColor): RgbColor {
+  return {
+    r: Math.round(clamp(c.r, 0, 255)),
+    g: Math.round(clamp(c.g, 0, 255)),
+    b: Math.round(clamp(c.b, 0, 255)),
+  };
+}
+
 /**
  * Nudge fg toward white/black (whichever direction increases contrast) until it meets `min`.
- * Uses binary search (10 iterations -> 1/1024 precision) so contrast is guaranteed while
- * preserving as much of the original hue as possible.
+ * Binary-searches over 8-bit quantized sRGB channels (10 iterations -> 1/1024 precision) so
+ * the final hex-serialized colour is mathematically guaranteed to meet `min` without rounding drift,
+ * using O(1) SRGB_LUT lookups while preserving as much of the original hue as possible.
  */
 export function ensureContrast(fg: RgbColor, bg: RgbColor, min: number): RgbColor {
-  const bgLum = luminance(bg);
-  if (contrastFromLum(luminance(fg), bgLum) >= min) return fg;
+  const bgLum = luminance(roundRgb(bg));
+  if (contrastFromLum(luminance(roundRgb(fg)), bgLum) >= min) return fg;
   const whiteContrast = contrastFromLum(WHITE_LUM, bgLum);
   const blackContrast = contrastFromLum(BLACK_LUM, bgLum);
   const target = whiteContrast >= blackContrast ? WHITE : BLACK;
@@ -156,16 +165,18 @@ export function ensureContrast(fg: RgbColor, bg: RgbColor, min: number): RgbColo
 
   let lo = 0;
   let hi = 1;
+  let best: RgbColor = target;
   for (let i = 0; i < 10; i++) {
     const mid = (lo + hi) * 0.5;
-    const candidate = mix(fg, target, mid);
+    const candidate = roundRgb(mix(fg, target, mid));
     if (contrastFromLum(luminance(candidate), bgLum) >= min) {
+      best = candidate;
       hi = mid;
     } else {
       lo = mid;
     }
   }
-  return mix(fg, target, hi);
+  return best;
 }
 
 export const onColor = (bg: RgbColor): RgbColor => {

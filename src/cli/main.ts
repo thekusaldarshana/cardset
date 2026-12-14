@@ -1,11 +1,10 @@
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
-import { createRequire } from 'node:module';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import * as p from '@clack/prompts';
 import pc from 'picocolors';
-import { NoBrowserError } from '../browser.js';
+import { NoBrowserError, resolvePlaywrightCli } from '../browser.js';
 import { githubToken, listMyRepos, parseRepoRef, viewer } from '../extract-repo.js';
 import { defaultOutFor, generate } from '../index.js';
 import type {
@@ -452,13 +451,34 @@ function printPlain(r: GenerateResult): void {
 }
 
 async function installChromium(pretty: boolean): Promise<void> {
-  const cliPath = createRequire(import.meta.url).resolve('playwright-core/cli.js');
+  const cliPath = resolvePlaywrightCli();
   const s = pretty ? p.spinner() : null;
   s?.start('Downloading Chromium, one time only (~150 MB)');
-  const r = spawnSync(process.execPath, [cliPath, 'install', 'chromium'], { encoding: 'utf8' });
-  if (r.status !== 0) {
+  const { code, output } = await new Promise<{ code: number | null; output: string }>((resolve, reject) => {
+    const child = spawn(process.execPath, [cliPath, 'install', 'chromium'], {
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    let stderr = '';
+    let stdout = '';
+    const appendCapped = (cur: string, chunk: Buffer): string => {
+      const next = cur + chunk.toString('utf8');
+      return next.length > 8192 ? next.slice(-8192) : next;
+    };
+    child.stderr.on('data', (chunk: Buffer) => {
+      stderr = appendCapped(stderr, chunk);
+    });
+    child.stdout.on('data', (chunk: Buffer) => {
+      stdout = appendCapped(stdout, chunk);
+    });
+    child.on('error', reject);
+    child.on('close', exitCode => resolve({ code: exitCode, output: stderr || stdout }));
+  }).catch((err: unknown) => {
     s?.error('Chromium download failed');
-    throw new Error((r.stderr || r.stdout || 'install failed').trim().split('\n').slice(-3).join(' '));
+    throw err;
+  });
+  if (code !== 0) {
+    s?.error('Chromium download failed');
+    throw new Error((output || 'install failed').trim().split('\n').slice(-3).join(' '));
   }
   s?.stop('Chromium installed');
 }
