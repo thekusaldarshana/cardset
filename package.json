@@ -1,6 +1,6 @@
 {
   "name": "@opendx/cardset",
-  "version": "0.1.3",
+  "version": "0.2.0",
   "description": "Brand-matched card packs, link previews and reels for builders and their agents. Local-first, deterministic, no AI image generation.",
   "type": "module",
   "main": "./dist/index.js",
