@@ -5,6 +5,7 @@ import { pathToFileURL } from 'node:url';
 import * as p from '@clack/prompts';
 import pc from 'picocolors';
 import { NoBrowserError, resolvePlaywrightCli } from '../browser.js';
+import { defaultWrappedYear } from '../default-year.js';
 import { githubToken, listMyRepos, parseRepoRef, viewer } from '../extract-repo.js';
 import { defaultOutFor, generate } from '../index.js';
 import type {
@@ -362,9 +363,9 @@ function summary(a: ResolvedAnswers, cli: ParsedCli, env: CliEnv): void {
     [
       'Makes',
       a.mode === 'wrapped'
-        ? `Year in review ${cli.year || new Date().getFullYear()}`
+        ? `Year in review ${cli.year || defaultWrappedYear()}`
         : a.mode === 'all'
-          ? `Launch cards + ${cli.year || new Date().getFullYear()} in review`
+          ? `Launch cards + ${cli.year || defaultWrappedYear()} in review`
           : 'Card pack (PNG)',
     ],
     ['Extras', ['one page', a.share && 'link preview', a.reel && 'reel', a.carousel && 'carousel video'].filter(Boolean).join(', ')],

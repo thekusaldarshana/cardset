@@ -2,6 +2,12 @@
 
 All notable changes are listed here. Format: [Keep a Changelog](https://keepachangelog.com/), versioning: [SemVer](https://semver.org/).
 
+## [0.2.1] - 2026-12-30
+
+### Fixed
+- **January Wrapped default year**: `cardset wrapped` without `--year` now defaults to the previous year during January, so GitHub's Sunday-start weekly buckets still have a completed year on January 1–2. A brand-new repo created in January with stats only for the current year falls back to the current year. Explicit `--year` is unchanged; February–December still default to the current year.
+- **Wrapped card wording**: the cover headline is `what <repo> shipped.`, and a 1-week streak renders `1 week in a row`.
+
 ## [0.2.0] - 2026-12-15
 
 Complete strict TypeScript rewrite of `cardset` with full `.d.ts` type declarations, time/memory optimizations, and verified parity against `v0.1.3`.

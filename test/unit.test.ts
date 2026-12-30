@@ -25,14 +25,16 @@ import {
   uploadCreation,
 } from '../src/cloud.js';
 import { contrast, ensureContrast, parseColor, toHex } from '../src/color.js';
+import { defaultWrappedYear, resolveWrappedYear } from '../src/default-year.js';
 import { parseRepoRef, RateLimitError, weeklyFromCommits } from '../src/extract-repo.js';
 import { assertPublicUrl, BlockedUrlError, isPrivateIp, safeFetch } from '../src/net.js';
 import { buildPage } from '../src/page.js';
 import { planTransitions } from '../src/reel.js';
 import { renderAll } from '../src/render.js';
 import { esc, fmt } from '../src/templates.js';
+import type { RepoData } from '../src/types.js';
 import { TtlLruCache } from '../src/utils.js';
-import { wrappedStats } from '../src/wrapped.js';
+import { wrappedCards, wrappedStats } from '../src/wrapped.js';
 
 test('isPrivateIp: private/reserved ranges are blocked, public are not', () => {
   for (const ip of [
@@ -798,6 +800,108 @@ test('ensureContrast: serialized hex color strictly satisfies contrast floor aft
       `hex ${toHex(fixed)} contrast ${contrast(roundTripped, bg)} < ${min}`,
     );
   }
+});
+
+test('defaultWrappedYear: uses the previous year during January only', () => {
+  assert.equal(defaultWrappedYear(new Date(2026, 11, 31, 23, 59)), 2026);
+  assert.equal(defaultWrappedYear(new Date(2027, 0, 1)), 2026);
+  assert.equal(defaultWrappedYear(new Date(2027, 0, 2)), 2026);
+  assert.equal(defaultWrappedYear(new Date(2027, 0, 31, 23, 59)), 2026);
+  assert.equal(defaultWrappedYear(new Date(2027, 1, 1)), 2027);
+  assert.equal(defaultWrappedYear(new Date(2027, 11, 31)), 2027);
+});
+
+test('resolveWrappedYear: January defaults to the completed year; explicit --year wins', () => {
+  const completedYear = {
+    weekly: [4, 3],
+    weeklyStarts: [Date.parse('2026-12-20') / 1000, Date.parse('2026-12-27') / 1000],
+  };
+  const jan1 = new Date(2027, 0, 1);
+  assert.equal(wrappedStats(completedYear, 2027), null);
+  assert.equal(resolveWrappedYear(undefined, completedYear, jan1), 2026);
+  assert.equal(wrappedStats(completedYear, 2026)?.commits, 7);
+  assert.equal(resolveWrappedYear(2025, completedYear, jan1), 2025);
+  assert.equal(resolveWrappedYear(undefined, completedYear, new Date(2027, 1, 1)), 2027);
+});
+
+test('resolveWrappedYear: January falls back to the current year for a brand-new repo', () => {
+  const brandNew = {
+    weekly: [5],
+    weeklyStarts: [Date.parse('2027-01-03') / 1000],
+  };
+  const jan8 = new Date(2027, 0, 8);
+  assert.equal(wrappedStats(brandNew, 2026), null);
+  assert.equal(wrappedStats(brandNew, 2027)?.commits, 5);
+  assert.equal(resolveWrappedYear(undefined, brandNew, jan8), 2027);
+  assert.equal(resolveWrappedYear(2026, brandNew, jan8), 2026);
+});
+
+function wrappedRepo(weekly: number[], starts: string[]): RepoData {
+  return {
+    kind: 'repo',
+    owner: 'o',
+    name: 'demo',
+    fullName: 'o/demo',
+    url: 'https://github.com/o/demo',
+    description: '',
+    homepage: '',
+    topics: [],
+    stars: 0,
+    forks: 0,
+    watchers: 0,
+    issues: 0,
+    private: false,
+    createdAt: '2026-01-01T00:00:00Z',
+    pushedAt: '2026-12-01T00:00:00Z',
+    license: null,
+    archived: false,
+    primaryLanguage: null,
+    languages: [],
+    contributors: null,
+    commits: null,
+    weekly,
+    weeklyStarts: starts.map(s => Date.parse(s) / 1000),
+    weeklySource: 'commit_activity',
+    releases: [],
+    avatar: null,
+    avatarColor: null,
+    avatarError: null,
+    release: null,
+    recentCommits: [],
+  };
+}
+
+test('wrapped cards: cover says what the repo shipped, and a 1-week streak is singular', async () => {
+  const brand = buildBrand({});
+  const font = { stack: 'sans-serif', css: '', family: 'Inter', source: 'test' };
+  const one = await wrappedCards({
+    repo: wrappedRepo([4], ['2026-06-07']),
+    brand,
+    font,
+    attribution: false,
+    year: 2026,
+  });
+  const cover = one.cards.find(c => c.id === 'cover');
+  const commits = one.cards.find(c => c.id === 'commits');
+  assert.ok(cover);
+  assert.ok(commits);
+  assert.match(cover.bodyHtml, /what demo shipped\./);
+  assert.doesNotMatch(cover.bodyHtml, /the year it shipped/);
+  assert.equal(one.stats.streak, 1);
+  assert.match(commits.bodyHtml, /1 week in a row/);
+  assert.doesNotMatch(commits.bodyHtml, /1 weeks in a row/);
+
+  const many = await wrappedCards({
+    repo: wrappedRepo([2, 3], ['2026-06-07', '2026-06-14']),
+    brand,
+    font,
+    attribution: false,
+    year: 2026,
+  });
+  const manyCommits = many.cards.find(c => c.id === 'commits');
+  assert.ok(manyCommits);
+  assert.equal(many.stats.streak, 2);
+  assert.match(manyCommits.bodyHtml, /2 weeks in a row/);
 });
 
 test('renderAll: isolates mixed viewports, preserves item order, and resets reused pages cleanly', async t => {
