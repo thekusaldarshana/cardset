@@ -5,6 +5,7 @@ import { buildBrand, resolveFont } from './brand.js';
 import { launch, NoBrowserError } from './browser.js';
 import { renderCarouselVideo } from './carousel-video.js';
 import { CloudError, uploadCreation } from './cloud.js';
+import { resolveWrappedYear } from './default-year.js';
 import { extractRepo, parseRepoRef, rateLimitInfo, RateLimitError } from './extract-repo.js';
 import { extractSite } from './extract-site.js';
 import { assertPublicUrl, BlockedUrlError } from './net.js';
@@ -89,7 +90,7 @@ export async function generate(
     reel = false,
     carousel = false,
     seed,
-    year = new Date().getFullYear(),
+    year: requestedYear,
     share = true,
     cloud = false,
     cloudUrl,
@@ -185,6 +186,8 @@ export async function generate(
       readonly title: string;
       readonly pack: CardPack | WrappedCardPack;
     }
+
+    const year = resolveWrappedYear(requestedYear, repo);
 
     const sets: BuiltSet[] = [];
     if (mode !== 'wrapped') {

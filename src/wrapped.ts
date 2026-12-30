@@ -108,7 +108,7 @@ export async function wrappedCards({
     `${topRow(repo.avatar, repo.owner, 'Year in review')}
     <div class="eyebrow" style="margin-top:64px">${esc(repo.name)}</div>
     <div class="xl" style="font-size:380px;margin-top:20px;color:var(--accentText);letter-spacing:-.06em">${year}</div>
-    <div class="xl" data-fit data-min=".4" style="font-size:96px;margin-top:10px;max-height:240px;line-height:1.05">${esc(repo.name)}, the year it shipped.</div>
+    <div class="xl" data-fit data-min=".4" style="font-size:96px;margin-top:10px;max-height:240px;line-height:1.05">what ${esc(repo.name)} shipped.</div>
     <div class="lede" style="margin-top:auto;font-size:36px">Swipe → real numbers from GitHub, nothing invented.</div>`,
   );
 
@@ -117,7 +117,7 @@ export async function wrappedCards({
     `${topRow(repo.avatar, repo.fullName, '')}<div class="eyebrow" style="margin-top:96px">Shipped</div>
     <div class="xl" data-fit style="font-size:300px;margin-top:20px;max-height:330px;white-space:nowrap;color:var(--accentText)">${fmt(st.commits)}</div>
     <div class="xl" style="font-size:84px;margin-top:6px">commits in ${year}</div>
-    <div style="margin-top:56px;font-size:38px;line-height:1.45;color:var(--muted);font-weight:500">Active in <b style="color:var(--fg)">${st.active} of ${st.weeks.length}</b> weeks.<br>Longest run: <b style="color:var(--fg)">${st.streak} weeks in a row</b>.</div>
+    <div style="margin-top:56px;font-size:38px;line-height:1.45;color:var(--muted);font-weight:500">Active in <b style="color:var(--fg)">${st.active} of ${st.weeks.length}</b> weeks.<br>Longest run: <b style="color:var(--fg)">${st.streak} ${st.streak === 1 ? 'week' : 'weeks'} in a row</b>.</div>
     <div style="margin-top:auto;font-size:24px;color:var(--muted);opacity:.85">Merge commits not counted, same as GitHub Insights. Weeks starting in ${year}.</div>`,
   );
 

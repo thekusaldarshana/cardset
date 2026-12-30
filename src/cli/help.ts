@@ -37,7 +37,7 @@ export function HELP(tty: boolean): string {
     row('    --cloud', 'upload even without a terminal, or for a private repo'),
     row('    --no-open', 'do not open the page in your browser when done'),
     row('    --seed <text>', 'reel transition seed (default: from the name)'),
-    row('    --year <YYYY>', 'wrapped: year to review (default: this year)'),
+    row('    --year <YYYY>', 'wrapped: year to review (default: previous year in January, otherwise this year)'),
     row('    --no-share', 'skip og.png and snippet.html'),
     row('    --no-attribution', 'hide the "made with cardset" footer'),
     row('    --allow-local', 'allow localhost / private URLs (your own dev server)'),

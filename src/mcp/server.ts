@@ -63,7 +63,7 @@ export function createServer({ cwd = process.cwd() }: CreateServerOptions = {}):
         note: z.string().max(200).optional().describe('A short "what\'s new" message shown on its own card (pack mode)'),
         outDir: z.string().optional().describe('Output folder; default ./cardset/out/<owner>/<repo> under the working directory'),
         baseUrl: z.string().url().optional().describe('Where the output folder will be hosted; makes og:image absolute so link previews work'),
-        year: z.number().int().min(2008).optional().describe('wrapped: year to review (default current)'),
+        year: z.number().int().min(2008).optional().describe('wrapped: year to review (default: previous year in January, otherwise current year)'),
         reel: z.boolean().default(false).describe('Also write reel.mp4 (needs ffmpeg; check cardset_doctor)'),
         carousel: z.boolean().default(false).describe('Also write carousel.mp4, one full turn of the coverflow (needs ffmpeg)'),
         cloud: z

@@ -103,7 +103,7 @@ Flags answer questions ahead of time: the guided flow only asks about what you d
 | `--base-url <url>` | Where you will host the folder. Needed so link previews get an absolute `og:image` |
 | `--reel` | Also write `reel.mp4` (1080×1920, silent, needs FFmpeg) |
 | `--seed <text>` | Change the reel's transition choices |
-| `--year <YYYY>` | (`wrapped`) year to review, default current |
+| `--year <YYYY>` | (`wrapped`) year to review; defaults to the previous year in January and the current year otherwise |
 | `--all` | Everything: launch cards, year in review, reel and carousel video |
 | `--carousel` | Also write `carousel.mp4` (1280×720): one full turn of the coverflow. Needs FFmpeg |
 | `--no-cloud` / `--cloud` | Skip the upload / upload even without a terminal or for a private repo |
